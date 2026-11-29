@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "documentId": "2026-Nov",
   "documentTitle": "Windows Server Monthly Security Cumulative Updates",
-  "generatedAt": "2026-11-29T10:54:14.068Z",
+  "generatedAt": "2026-11-29T19:06:15.584Z",
   "sourceUrl": "https://learn.microsoft.com/en-us/windows/release-health/windows-server-release-info",
   "catalog": {
     "10": {
@@ -32,9 +32,9 @@
   },
   "sync": {
     "status": "success",
-    "lastAttemptAt": "2026-11-29T10:54:14.068Z",
-    "lastSuccessfulAt": "2026-11-29T10:54:14.068Z",
-    "lastCompleteSuccessAt": "2026-11-29T10:54:14.068Z",
+    "lastAttemptAt": "2026-11-29T19:06:15.584Z",
+    "lastSuccessfulAt": "2026-11-29T19:06:15.584Z",
+    "lastCompleteSuccessAt": "2026-11-29T19:06:15.584Z",
     "checks": [
       {
         "source": "Microsoft release history",
@@ -268,8 +268,8 @@
       "architecture": "x64",
       "kind": "security",
       "releaseDate": "2026-10-13",
-      "build": "",
-      "sourceUrl": "https://www.catalog.update.microsoft.com/Search.aspx?q=KB5126655",
+      "build": "20348.5761",
+      "sourceUrl": "https://api.msrc.microsoft.com/cvrf/v3.0/cvrf/2026-Oct",
       "name": "Windows Server 2022 Cumulative Update (2026-10-13)"
     },
     {
@@ -288,8 +288,8 @@
       "architecture": "x64",
       "kind": "security",
       "releaseDate": "2026-10-13",
-      "build": "",
-      "sourceUrl": "https://www.catalog.update.microsoft.com/Search.aspx?q=KB5126651",
+      "build": "17763.9376",
+      "sourceUrl": "https://api.msrc.microsoft.com/cvrf/v3.0/cvrf/2026-Oct",
       "name": "Windows Server 2019 Cumulative Update (2026-10-13)"
     },
     {
