@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "documentId": "2026-Nov",
   "documentTitle": "Windows Server Monthly Security Cumulative Updates",
-  "generatedAt": "2026-11-30T23:37:03.069Z",
+  "generatedAt": "2026-12-01T12:08:09.641Z",
   "sourceUrl": "https://learn.microsoft.com/en-us/windows/release-health/windows-server-release-info",
   "catalog": {
     "10": {
@@ -32,9 +32,9 @@
   },
   "sync": {
     "status": "success",
-    "lastAttemptAt": "2026-11-30T23:37:03.069Z",
-    "lastSuccessfulAt": "2026-11-30T23:37:03.069Z",
-    "lastCompleteSuccessAt": "2026-11-30T23:37:03.069Z",
+    "lastAttemptAt": "2026-12-01T12:08:09.641Z",
+    "lastSuccessfulAt": "2026-12-01T12:08:09.641Z",
+    "lastCompleteSuccessAt": "2026-12-01T12:08:09.641Z",
     "checks": [
       {
         "source": "Microsoft release history",
@@ -53,7 +53,7 @@
         "ok": true
       },
       {
-        "source": "MSRC 2026-Sep",
+        "source": "Update Catalog 2016 2026-12",
         "ok": true
       },
       {
@@ -61,7 +61,7 @@
         "ok": true
       },
       {
-        "source": "Update Catalog 2016 2026-10",
+        "source": "Update Catalog 2019 2026-12",
         "ok": true
       },
       {
@@ -69,7 +69,7 @@
         "ok": true
       },
       {
-        "source": "Update Catalog 2019 2026-10",
+        "source": "Update Catalog 2022 2026-12",
         "ok": true
       },
       {
@@ -77,15 +77,11 @@
         "ok": true
       },
       {
-        "source": "Update Catalog 2022 2026-10",
+        "source": "Update Catalog 2025 2026-12",
         "ok": true
       },
       {
         "source": "Update Catalog 2025 2026-11",
-        "ok": true
-      },
-      {
-        "source": "Update Catalog 2025 2026-10",
         "ok": true
       }
     ],
@@ -249,7 +245,7 @@
       "kind": "security",
       "releaseDate": "2026-10-13",
       "build": "26100.33650",
-      "sourceUrl": "https://www.catalog.update.microsoft.com/Search.aspx?q=KB5126646",
+      "sourceUrl": "https://api.msrc.microsoft.com/cvrf/v3.0/cvrf/2026-Oct",
       "name": "Windows Server 2025 Cumulative Update (2026-10-13)"
     },
     {
@@ -268,8 +264,8 @@
       "architecture": "x64",
       "kind": "security",
       "releaseDate": "2026-10-13",
-      "build": "",
-      "sourceUrl": "https://www.catalog.update.microsoft.com/Search.aspx?q=KB5126655",
+      "build": "20348.5761",
+      "sourceUrl": "https://api.msrc.microsoft.com/cvrf/v3.0/cvrf/2026-Oct",
       "name": "Windows Server 2022 Cumulative Update (2026-10-13)"
     },
     {
@@ -288,8 +284,8 @@
       "architecture": "x64",
       "kind": "security",
       "releaseDate": "2026-10-13",
-      "build": "",
-      "sourceUrl": "https://www.catalog.update.microsoft.com/Search.aspx?q=KB5126651",
+      "build": "17763.9376",
+      "sourceUrl": "https://api.msrc.microsoft.com/cvrf/v3.0/cvrf/2026-Oct",
       "name": "Windows Server 2019 Cumulative Update (2026-10-13)"
     },
     {
@@ -308,8 +304,8 @@
       "architecture": "x64",
       "kind": "security",
       "releaseDate": "2026-10-13",
-      "build": "",
-      "sourceUrl": "https://www.catalog.update.microsoft.com/Search.aspx?q=KB5126868",
+      "build": "14393.9612",
+      "sourceUrl": "https://api.msrc.microsoft.com/cvrf/v3.0/cvrf/2026-Oct",
       "name": "Windows Server 2016 Cumulative Update (2026-10-13)"
     },
     {
@@ -333,84 +329,44 @@
       "name": "Windows Server 2016 Cumulative Update (2026-10-13)"
     },
     {
-      "kb": "KB5129235",
-      "osVersion": "2025",
-      "architecture": "x64",
-      "kind": "oob",
-      "releaseDate": "2026-09-14",
-      "build": "26100.33451",
-      "sourceUrl": "https://support.microsoft.com/help/5129235",
-      "name": "Windows Server 2025 Cumulative Update Out-of-Band (2026-09-14)"
-    },
-    {
-      "kb": "KB5129237",
-      "osVersion": "2022",
-      "architecture": "x64",
-      "kind": "oob",
-      "releaseDate": "2026-09-14",
-      "build": "20348.5631",
-      "sourceUrl": "https://support.microsoft.com/help/5129237",
-      "name": "Windows Server 2022 Cumulative Update Out-of-Band (2026-09-14)"
-    },
-    {
-      "kb": "KB5129238",
-      "osVersion": "2019",
-      "architecture": "x64",
-      "kind": "oob",
-      "releaseDate": "2026-09-14",
-      "build": "17763.9247",
-      "sourceUrl": "https://support.microsoft.com/help/5129238",
-      "name": "Windows Server 2019 Cumulative Update Out-of-Band (2026-09-14)"
-    },
-    {
-      "kb": "KB5129239",
-      "osVersion": "2016",
-      "architecture": "x64",
-      "kind": "oob",
-      "releaseDate": "2026-09-14",
-      "build": "14393.9514",
-      "sourceUrl": "https://support.microsoft.com/help/5129239",
-      "name": "Windows Server 2016 Cumulative Update Out-of-Band (2026-09-14)"
-    },
-    {
       "kb": "KB5122871",
       "osVersion": "2025",
       "architecture": "x64",
       "kind": "security",
-      "releaseDate": "2026-09-08",
+      "releaseDate": "2026-10-13",
       "build": "26100.33438",
-      "sourceUrl": "https://www.catalog.update.microsoft.com/Search.aspx?q=KB5122871",
-      "name": "Windows Server 2025 Cumulative Update (2026-09-08)"
+      "sourceUrl": "https://api.msrc.microsoft.com/cvrf/v3.0/cvrf/2026-Oct",
+      "name": "Windows Server 2025 Cumulative Update (2026-10-13)"
     },
     {
       "kb": "KB5122882",
       "osVersion": "2022",
       "architecture": "x64",
       "kind": "security",
-      "releaseDate": "2026-09-08",
+      "releaseDate": "2026-10-13",
       "build": "20348.5622",
-      "sourceUrl": "https://api.msrc.microsoft.com/cvrf/v3.0/cvrf/2026-Sep",
-      "name": "Windows Server 2022 Cumulative Update (2026-09-08)"
+      "sourceUrl": "https://api.msrc.microsoft.com/cvrf/v3.0/cvrf/2026-Oct",
+      "name": "Windows Server 2022 Cumulative Update (2026-10-13)"
     },
     {
       "kb": "KB5122876",
       "osVersion": "2019",
       "architecture": "x64",
       "kind": "security",
-      "releaseDate": "2026-09-08",
+      "releaseDate": "2026-10-13",
       "build": "17763.9245",
-      "sourceUrl": "https://api.msrc.microsoft.com/cvrf/v3.0/cvrf/2026-Sep",
-      "name": "Windows Server 2019 Cumulative Update (2026-09-08)"
+      "sourceUrl": "https://api.msrc.microsoft.com/cvrf/v3.0/cvrf/2026-Oct",
+      "name": "Windows Server 2019 Cumulative Update (2026-10-13)"
     },
     {
       "kb": "KB5123099",
       "osVersion": "2016",
       "architecture": "x64",
       "kind": "security",
-      "releaseDate": "2026-09-08",
+      "releaseDate": "2026-10-13",
       "build": "14393.9512",
-      "sourceUrl": "https://api.msrc.microsoft.com/cvrf/v3.0/cvrf/2026-Sep",
-      "name": "Windows Server 2016 Cumulative Update (2026-09-08)"
+      "sourceUrl": "https://api.msrc.microsoft.com/cvrf/v3.0/cvrf/2026-Oct",
+      "name": "Windows Server 2016 Cumulative Update (2026-10-13)"
     }
   ]
 }
