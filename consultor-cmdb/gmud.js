@@ -63,7 +63,32 @@
     if(!entry.systems.length)add('SO não informado na GMUD');
     return {issues:[...new Set(issues)],level:different?'difference':issues.length?'review':'match'};
   }
-  const api={extract,compare,os};
+  function email(rows, options={}) {
+    const escape=value=>String(value||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    const total=new Set(rows.map(r=>r.query)).size;
+    const missing=new Set(rows.filter(r=>r.missing).map(r=>r.query)).size;
+    const differences=new Set(rows.filter(r=>r.comparison.level==='difference').map(r=>r.query)).size;
+    const review=new Set(rows.filter(r=>r.comparison.level==='review').map(r=>r.query)).size;
+    const visa=Boolean(options.visa)||rows.some(r=>/\b(?:visa|hyperativa|hiperativa)\b/i.test(r.client)||/^visa\d/i.test(r.query));
+    let name=String(options.name||'').trim() || (options.number?'GMUD '+options.number:'escopo de servidores');
+    if(visa) {
+      const identifiers=[...new Set(rows.flatMap(r=>[r.query,r.name,...r.expected.ips,r.ip]).filter(Boolean))].sort((a,b)=>b.length-a.length);
+      for(const identifier of identifiers) name=name.replace(new RegExp(identifier.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),'gi'),'');
+      name=name.replace(/\bVISA\d+[\w.-]*\b/gi,'').replace(/\b(?:\d{1,3}\.){3}\d{1,3}\b/g,'').replace(/[\s|\-]+$/,'').trim();
+    }
+    const subject='Conferência de escopo - '+name;
+    let plain='Prezados,\n\nEncaminhamos a conferência de '+name+', com base na lista recebida e no cadastro do CMDB.\n\nResumo da conferência:\n- VMs consultadas: '+total+'\n- Encontradas no CMDB: '+(total-missing)+'\n- Não encontradas: '+missing+'\n- Com dados divergentes: '+differences+'\n- Com revisão necessária: '+review+'\n';
+    let html='<p>Prezados,</p><p>Encaminhamos a conferência de '+escape(name)+', com base na lista recebida e no cadastro do CMDB.</p><p><strong>Resumo da conferência</strong><br>VMs consultadas: '+total+'<br>Encontradas no CMDB: '+(total-missing)+'<br>Não encontradas: '+missing+'<br>Com dados divergentes: '+differences+'<br>Com revisão necessária: '+review+'</p>';
+    if(!visa) {
+      plain+='\nDetalhamento:\n';
+      html+='<table style="border-collapse:collapse;width:100%;font:12px Arial,sans-serif" border="1" cellpadding="7"><thead><tr><th>VM</th><th>IP GMUD</th><th>SO GMUD</th><th>IP CMDB</th><th>SO CMDB</th><th>Cliente</th><th>Conferência</th></tr></thead><tbody>';
+      for(const r of rows){const values=[r.query,r.expected.ips.join(' | ')||'Não informado',r.expected.systems.join(' | ')||'Não informado',r.ip||'Não informado',r.os||'Não informado',r.client||'Não informado',r.comparison.issues.join('; ')||'Conferido'];plain+=values.join(' | ')+'\n';html+='<tr>'+values.map(v=>'<td>'+escape(v)+'</td>').join('')+'</tr>';}
+      html+='</tbody></table>';
+    }
+    const closing=(differences||review||missing?'Solicitamos a validação dos itens pendentes antes de utilizar o escopo na atividade.':'Não foram identificadas divergências nos dados comparados.')+'\n\nEsta conferência reflete os dados consultados no CMDB e não comprova a aplicação de patches.\n\nEm caso de dúvidas, estamos à disposição.\nAtenciosamente,';
+    return {subject,text:plain+'\n'+closing,html:'<div style="font:14px Arial,sans-serif;color:#111;background:#fff">'+html+'<p>'+escape(closing).replace(/\n/g,'<br>')+'</p></div>',visa,cc:'noc@br.clara.net; henrique.urbaninho@claranet.com; filipe.evangelista@claranet.com; aliffe.santos@claranet.com'};
+  }
+  const api={extract,compare,os,email};
   if(typeof module==='object' && module.exports)module.exports=api;
   else root.CmdbGmud=api;
 })(typeof window==='object'?window:globalThis);

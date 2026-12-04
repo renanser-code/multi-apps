@@ -35,3 +35,9 @@ O corpo do e-mail permanece intacto na aba e nao e enviado a API: somente a base
 O filtro Priorizar ligadas pode suprimir registros desligados do mesmo hostname e cliente quando houver uma versao ligada; desative-o para examinar todos os registros. Um hostname associado a varios clientes continua ambiguo. Esta conferencia nao comprova a atualizacao de patches nem a atualidade do cadastro.
 
 Para reabrir a versao anterior, use a copia local completa em backups/pre-conferencia-gmud-* ou a tag Git rollback/pre-consultor-gmud-20261203. Essa copia e um ponto de retorno, nao um rollback automatico do site.
+
+## E-mail de conferencia
+
+Apos conferir a GMUD, Gerar e-mail abre uma previa de conferencia do escopo filtrado, sem declarar inicio, encerramento ou sucesso de patches. Informe o nome completo da GMUD na previa. Ha copia de assunto, Cc, texto simples e texto formatado para colagem no Outlook. Nao existe envio automatico; o campo Cc deve ser copiado para os destinatarios pelo usuario.
+
+E-mails da VISA usam somente resumo, sem hostnames/IPs. Os demais clientes mantem o detalhamento das duas fontes. O texto original recebido permanece intacto.

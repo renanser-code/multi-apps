@@ -42,4 +42,23 @@ test('no usable table produces no invented VM or GMUD number',()=>{
 test('hostname prefixes resembling section labels are not discarded',()=>{
   assert.equal(gmud.extract('HOSTNAME: IP: SO:\nWINDOWS-SRV01 192.0.2.1 WIN/2016\nTIME-SRV02 192.0.2.2 LINUX').entries.length,2);
 });
+test('conference email preserves non-VISA details and does not claim patch execution',()=>{
+  const entry={name:'APPTEST01',ips:['192.0.2.1'],systems:['Windows Server 2016']};
+  const record={query:entry.name,name:entry.name,ip:'192.0.2.2',os:'Windows Server 2022',client:'CLIENTE TESTE',status:'Ligada',expected:entry};
+  record.comparison=gmud.compare(entry,record);
+  const draft=gmud.email([record],{name:'GMUD 1234 - CLIENTE TESTE | SEGURANÇA'});
+  for(const value of ['APPTEST01','192.0.2.1','192.0.2.2','IP divergente','SO divergente'])assert(draft.text.includes(value));
+  assert(draft.text.includes('não comprova a aplicação de patches'));
+  assert(draft.cc.includes('noc@br.clara.net'));
+  assert(!draft.cc.includes('ronald.magalhaes'));
+  assert(draft.html.includes('<table'));
+});
+test('conference email for VISA is summary-only, including a clean subject without omission markers',()=>{
+  const entry={name:'VISA099',ips:['192.0.2.1'],systems:['Windows Server 2016']};
+  const record={query:entry.name,name:entry.name+'.example.local',ip:'192.0.2.2',os:'Windows Server 2022',client:'VISA-HYPERATIVA',status:'Ligada',expected:entry};
+  record.comparison=gmud.compare(entry,record);
+  const draft=gmud.email([record],{name:'GMUD 1234 - VISA | VISA099 192.0.2.1'});
+  for(const value of [draft.subject,draft.text,draft.html]) assert(!/VISA099|192\.0\.2\.[12]|omitido/i.test(value));
+  assert(!draft.html.includes('<table'));
+});
 module.exports={mail};
