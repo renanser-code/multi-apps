@@ -420,6 +420,21 @@ test("full GMUD name is extracted and preserved in opening, closure, report and 
   assert(b.read("buildSchedulingScript()").includes(`Início das atividades - ${title}`));
 });
 
+test("subject ending with the GMUD number keeps the full activity name in both emails and PDF", () => {
+  const b=browser(true);
+  b.element("gmudEmailRaw").value="Assunto: CLIENTE TESTE | ATUALIZAÇÃO DE SEGURANÇA 2ª ONDA | GMUD 1265\nHOSTNAME: IP: SO:\nVM-APP01 192.0.2.1 WIN/2022";
+  b.read("parseGmudEmail();generateClosure();");
+  const title="GMUD 1265 - CLIENTE TESTE | ATUALIZAÇÃO DE SEGURANÇA 2ª ONDA";
+  assert.equal(b.element("schedGmudTitle").value,title);
+  assert(b.element("emailText").innerHTML.includes(title));
+  assert(b.element("closureEmailText").innerHTML.includes(title));
+  assert(b.read("buildClosureReportHtml()").includes(title));
+  b.element("schedDate").value="2026-12-03";b.element("schedTime").value="22:00";
+  assert(b.read("buildSchedulingScript()").includes(title));
+  assert.equal(b.read('extractFullGmudName("Estou organizando a reunião para a GMUD 1265", "1265")'),"");
+  assert.equal(b.read('extractFullGmudName("OUTRO CLIENTE | SEGURANÇA | GMUD 1266", "1265")'),"");
+});
+
 test("optional GMUD title allows opening, closure and scheduling without inventing a title", () => {
   const b=browser(true);
   b.element("schedGmud").value="1058";

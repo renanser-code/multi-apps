@@ -2670,11 +2670,20 @@ function updateOperationalOverview(data, suggestedKbs, unsupportedNotices, monit
 }
 
 function extractFullGmudName(text, number) {
+  const value = String(text || "").replace(/\*\*/g, "");
   const pattern = new RegExp(`\\bGMUD[\\s:#-]*${escapeRegExp(number)}\\s*[-\\u2013\\u2014]\\s*([^\\r\\n]+)`, "i");
-  const match = String(text || "").replace(/\*\*/g, "").match(pattern);
-  if (!match) return "";
-  const suffix = match[1].split(/,\s*(?:em que|na qual|conforme|para acompanhamento)\b/i)[0].trim().replace(/[.;]+$/, "");
-  return suffix ? `GMUD ${number} - ${suffix}` : "";
+  const match = value.match(pattern);
+  if (match) {
+    const suffix = match[1].split(/,\s*(?:em que|na qual|conforme|para acompanhamento)\b/i)[0].trim().replace(/[.;]+$/, "");
+    return suffix ? `GMUD ${number} - ${suffix}` : "";
+  }
+  const trailing = new RegExp(`^(.{3,300}?)\\s*(?:[|\\u2013\\u2014-])\\s*GMUD[\\s:#-]*${escapeRegExp(number)}\\s*[.;]?$`, "i");
+  for (const line of value.split(/\r?\n/)) {
+    const subject = line.trim().replace(/^(?:(?:assunto|subject|re|res|fw|fwd|enc):\s*)+/i, "");
+    const reversed = subject.match(trailing);
+    if (reversed) return `GMUD ${number} - ${reversed[1].trim()}`;
+  }
+  return "";
 }
 
 function getFullGmudName() {
