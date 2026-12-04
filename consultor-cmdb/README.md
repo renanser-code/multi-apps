@@ -17,7 +17,7 @@ Projeto independente do gerador Tanium. Abra `index.html` no navegador, informe 
 ## Testes
 
 ```sh
-node --test consultor-cmdb/lookup.test.cjs
+node --test consultor-cmdb/lookup.test.cjs consultor-cmdb/gmud.test.cjs
 ```
 
 O icone server.svg e fornecido pelo projeto Lucide. Consulte LICENSE-lucide.txt.
@@ -25,3 +25,13 @@ O icone server.svg e fornecido pelo projeto Lucide. Consulte LICENSE-lucide.txt.
 Logo Claranet: copia do arquivo publicado em https://www.claranet.com/claranet-logo.svg, mantida localmente para nao depender de uma requisicao externa ao abrir o consultor. A marca pertence a Claranet.
 
 Novas funcoes de interpretacao ou transformacao do corpo dos emails de GMUD exigem proposta e aprovacao do usuario antes de implementar. A inclusao do logo nao altera o processamento de emails.
+
+## Conferir GMUD
+
+Funcao aprovada pelo usuario em 03/12/2026. A aba Conferir GMUD extrai servidores, IPs e sistemas operacionais, elimina repeticoes identicas e compara com os dados do CMDB. IPs ou SOs conflitantes em repeticoes permanecem registrados como divergencias; nao sao sobrescritos.
+
+O corpo do e-mail permanece intacto na aba e nao e enviado a API: somente a base CMDB e baixada para comparacao local. Nao ha geracao ou envio de comunicados. Copiar dados GMUD preserva os valores extraidos do texto; Copiar dados CMDB utiliza os registros da API. O CSV inclui colunas separadas para as duas fontes.
+
+O filtro Priorizar ligadas pode suprimir registros desligados do mesmo hostname e cliente quando houver uma versao ligada; desative-o para examinar todos os registros. Um hostname associado a varios clientes continua ambiguo. Esta conferencia nao comprova a atualizacao de patches nem a atualidade do cadastro.
+
+Para reabrir a versao anterior, use a copia local completa em backups/pre-conferencia-gmud-* ou a tag Git rollback/pre-consultor-gmud-20261203. Essa copia e um ponto de retorno, nao um rollback automatico do site.

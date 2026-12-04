@@ -1,0 +1,45 @@
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const gmud=require('./gmud.js');
+const rows=Array.from({length:10},(_,i)=>`APPTEST${String(i+1).padStart(2,'0')}\u2002\u2002192.0.2.${i+1}\u2002WIN/2016\u2002Via Virtualizador`);
+const mail=['Olá, pessoal!','Time Cliente: Nome de Teste','Email: teste@example.com','Telefone: 11 99999-0000','ATUAÇÕES:','2ª ETAPA','HOSTNAME: IP: SO: OBS:',...rows,'3ª ETAPA','Time Command Center: Equipe','- Criar politica no Patch Manager;','5ª ETAPA','Time Cliente: Equipe','LISTAGEM COMPLETA DE SERVIDORES:','HOSTNAME: IP: SO: OBS:',...rows,'PATCHES DISPONIBILIZADOS - NOVEMBRO/2026','Windows Server 2016','KB5131291','LEGENDAS','- Atualização concluída'].join('\n');
+test('10 duplicated VM rows produce 10 unique entries without contacts or patch headers',()=>{
+  const result=gmud.extract(mail);
+  assert.equal(result.entries.length,10);assert.equal(result.duplicates,10);assert.equal(result.number,'');
+  assert(result.entries.every(e=>e.systems[0]==='Windows Server 2016' && e.ips.length===1 && e.occurrences===2));
+});
+test('extracts GMUD number and standalone table names without assigning IP or OS',()=>{
+  const result=gmud.extract('GMUD 1234 - CLIENTE\nHOSTNAME: IP: SO:\nVISA099-X\nREDIS-TEST01\nPLANO DE ROLLBACK:\n- Voltar snapshot');
+  assert.equal(result.number,'1234');assert.equal(result.entries.length,2);
+  assert(result.entries.every(e=>!e.ips.length && !e.systems.length));
+});
+test('conflicting repeats are preserved, not silently replaced',()=>{
+  const result=gmud.extract('HOSTNAME: IP: SO:\nAPPTEST01 192.0.2.1 WIN/2016\nAPPTEST01 192.0.2.2 WIN/2022');
+  assert.deepEqual(result.entries[0].ips,['192.0.2.1','192.0.2.2']);
+  const r=gmud.compare(result.entries[0],{ip:'192.0.2.1',os:'Windows Server 2016',status:'Ligada'});
+  assert.equal(r.level,'difference');assert(r.issues.includes('SOs conflitantes no e-mail'));
+});
+test('equal known IP and SO match, while changes are reported independently',()=>{
+  const entry=gmud.extract(rows[0]).entries[0];
+  assert.equal(gmud.compare(entry,{ip:'192.0.2.1',os:'Microsoft Windows Server 2016 (64-bit)',status:'Ligada'}).level,'match');
+  const mismatch=gmud.compare(entry,{ip:'192.0.2.99',os:'Windows Server 2022',status:'Ligada'});
+  assert(mismatch.issues.includes('IP divergente'));assert(mismatch.issues.includes('SO divergente'));
+});
+test('generic Linux matches a distro, but explicit distro differences do not',()=>{
+  assert.equal(gmud.compare({ips:['192.0.2.1'],systems:['Linux']},{ip:'192.0.2.1',os:'Debian GNU/Linux 12',status:'Ligada'}).level,'match');
+  assert.equal(gmud.compare({ips:['192.0.2.1'],systems:['Ubuntu Linux']},{ip:'192.0.2.1',os:'Debian GNU/Linux 12',status:'Ligada'}).level,'difference');
+});
+test('missing records, OFF states, ambiguities and uncertain versions require review',()=>{
+  const entry={ips:['192.0.2.1'],systems:['Windows Server 2016']};
+  assert.equal(gmud.compare(entry,{missing:true}).level,'review');
+  for(const record of [{status:'Desligada'}, {status:'Ligada',ambiguous:true}, {status:'Ligada',os:'Windows Server 2016 or later (64-bit)'}]){
+    assert.equal(gmud.compare(entry,{ip:'192.0.2.1',os:'Windows Server 2016',...record}).level,'review');
+  }
+});
+test('no usable table produces no invented VM or GMUD number',()=>{
+  assert.deepEqual(gmud.extract('Olá, pessoal!\nTime Command Center: Nome\nContato: nome@example.com\nCriar-politica\nWindows Server 2016\nKB5131291').entries,[]);
+});
+test('hostname prefixes resembling section labels are not discarded',()=>{
+  assert.equal(gmud.extract('HOSTNAME: IP: SO:\nWINDOWS-SRV01 192.0.2.1 WIN/2016\nTIME-SRV02 192.0.2.2 LINUX').entries.length,2);
+});
+module.exports={mail};

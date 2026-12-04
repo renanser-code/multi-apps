@@ -52,3 +52,8 @@ test('the standalone page parses and includes no public CORS proxy or persistent
   assert(html.includes('src="claranet-logo.svg" alt="Claranet"'));
   assert(fs.readFileSync(path.join(__dirname,'claranet-logo.svg'),'utf8').includes('<svg'));
 });
+test('comparison CSV keeps GMUD and CMDB values in separate columns',()=>{
+  const csv=core.csv([{query:'VM01',name:'VM01',ip:'192.0.2.2',client:'CLIENTE',status:'Ligada',os:'Windows Server 2022',expected:{ips:['192.0.2.1'],systems:['Windows Server 2016']},comparison:{issues:['IP divergente','SO divergente']}}]);
+  assert(csv.includes('"IP GMUD";"SO GMUD";"IP CMDB";"SO CMDB"'));
+  assert(csv.includes('"192.0.2.1";"Windows Server 2016";"192.0.2.2";"Windows Server 2022"'));
+});
