@@ -62,3 +62,14 @@ test('conference email for VISA is summary-only, including a clean subject witho
   assert(!draft.html.includes('<table'));
 });
 module.exports={mail};
+test('formatted client email carries inline academic-style typography independently of the preview CSS',()=>{
+  const entry={name:'APPTEST01',ips:['192.0.2.1'],systems:['Windows Server 2016']};
+  const record={query:entry.name,name:entry.name,ip:'192.0.2.1',os:'Windows Server 2016',client:'CLIENTE',status:'Ligada',expected:entry};
+  record.comparison=gmud.compare(entry,record);
+  const draft=gmud.email([record],{name:'GMUD 1234 - CLIENTE'});
+  assert(draft.html.includes("font-family:'Times New Roman',Times,serif"));
+  assert(draft.html.includes('font-size:12pt;line-height:150%;text-align:justify;text-indent:1.25cm'));
+  assert(draft.html.includes('font-size:10pt;line-height:100%;text-align:left'));
+  assert(!draft.html.includes('Arial'));
+  assert(draft.text.includes('APPTEST01 | 192.0.2.1'));
+});

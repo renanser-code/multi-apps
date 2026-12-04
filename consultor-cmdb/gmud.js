@@ -65,6 +65,10 @@
   }
   function email(rows, options={}) {
     const escape=value=>String(value||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    const font="font-family:'Times New Roman',Times,serif;";
+    const bodyStyle=font+'font-size:12pt;line-height:150%;text-align:justify;text-indent:1.25cm;margin:0 0 12pt;';
+    const paragraph=(value,indent=true)=>'<p style="'+(indent?bodyStyle:bodyStyle+'text-indent:0;text-align:left;')+'">'+value+'</p>';
+    const cellStyle=font+'font-size:10pt;line-height:100%;text-align:left;text-indent:0;border:1px solid #000;padding:6px;color:#000;background-color:#fff;';
     const total=new Set(rows.map(r=>r.query)).size;
     const missing=new Set(rows.filter(r=>r.missing).map(r=>r.query)).size;
     const differences=new Set(rows.filter(r=>r.comparison.level==='difference').map(r=>r.query)).size;
@@ -78,15 +82,16 @@
     }
     const subject='Conferência de escopo - '+name;
     let plain='Prezados,\n\nEncaminhamos a conferência de '+name+', com base na lista recebida e no cadastro do CMDB.\n\nResumo da conferência:\n- VMs consultadas: '+total+'\n- Encontradas no CMDB: '+(total-missing)+'\n- Não encontradas: '+missing+'\n- Com dados divergentes: '+differences+'\n- Com revisão necessária: '+review+'\n';
-    let html='<p>Prezados,</p><p>Encaminhamos a conferência de '+escape(name)+', com base na lista recebida e no cadastro do CMDB.</p><p><strong>Resumo da conferência</strong><br>VMs consultadas: '+total+'<br>Encontradas no CMDB: '+(total-missing)+'<br>Não encontradas: '+missing+'<br>Com dados divergentes: '+differences+'<br>Com revisão necessária: '+review+'</p>';
+    let html=paragraph('Prezados,',false)+paragraph('Encaminhamos a conferência de '+escape(name)+', com base na lista recebida e no cadastro do CMDB.')+paragraph('<strong>Resumo da conferência</strong><br>VMs consultadas: '+total+'<br>Encontradas no CMDB: '+(total-missing)+'<br>Não encontradas: '+missing+'<br>Com dados divergentes: '+differences+'<br>Com revisão necessária: '+review,false);
     if(!visa) {
       plain+='\nDetalhamento:\n';
-      html+='<table style="border-collapse:collapse;width:100%;font:12px Arial,sans-serif" border="1" cellpadding="7"><thead><tr><th>VM</th><th>IP GMUD</th><th>SO GMUD</th><th>IP CMDB</th><th>SO CMDB</th><th>Cliente</th><th>Conferência</th></tr></thead><tbody>';
-      for(const r of rows){const values=[r.query,r.expected.ips.join(' | ')||'Não informado',r.expected.systems.join(' | ')||'Não informado',r.ip||'Não informado',r.os||'Não informado',r.client||'Não informado',r.comparison.issues.join('; ')||'Conferido'];plain+=values.join(' | ')+'\n';html+='<tr>'+values.map(v=>'<td>'+escape(v)+'</td>').join('')+'</tr>';}
+      html+='<table style="border-collapse:collapse;width:100%;'+font+'font-size:10pt;line-height:100%;text-align:left;margin:0 0 12pt" border="1" cellpadding="6"><thead><tr>'+['VM','IP GMUD','SO GMUD','IP CMDB','SO CMDB','Cliente','Conferência'].map(label=>'<th scope="col" style="'+cellStyle+'font-weight:bold;">'+label+'</th>').join('')+'</tr></thead><tbody>';
+      for(const r of rows){const values=[r.query,r.expected.ips.join(' | ')||'Não informado',r.expected.systems.join(' | ')||'Não informado',r.ip||'Não informado',r.os||'Não informado',r.client||'Não informado',r.comparison.issues.join('; ')||'Conferido'];plain+=values.join(' | ')+'\n';html+='<tr>'+values.map(v=>'<td style="'+cellStyle+'">'+escape(v)+'</td>').join('')+'</tr>';}
       html+='</tbody></table>';
     }
     const closing=(differences||review||missing?'Solicitamos a validação dos itens pendentes antes de utilizar o escopo na atividade.':'Não foram identificadas divergências nos dados comparados.')+'\n\nEsta conferência reflete os dados consultados no CMDB e não comprova a aplicação de patches.\n\nEm caso de dúvidas, estamos à disposição.\nAtenciosamente,';
-    return {subject,text:plain+'\n'+closing,html:'<div style="font:14px Arial,sans-serif;color:#111;background:#fff">'+html+'<p>'+escape(closing).replace(/\n/g,'<br>')+'</p></div>',visa,cc:'noc@br.clara.net; henrique.urbaninho@claranet.com; filipe.evangelista@claranet.com; aliffe.santos@claranet.com'};
+    const closingHtml=closing.split('\n\n').map((value,index,all)=>paragraph(escape(value).replace(/\n/g,'<br>'),index!==all.length-1)).join('');
+    return {subject,text:plain+'\n'+closing,html:'<div lang="pt-BR" style="'+font+'font-size:12pt;line-height:150%;text-align:justify;color:#000;background-color:#fff;">'+html+closingHtml+'</div>',visa,cc:'noc@br.clara.net; henrique.urbaninho@claranet.com; filipe.evangelista@claranet.com; aliffe.santos@claranet.com'};
   }
   const api={extract,compare,os,email};
   if(typeof module==='object' && module.exports)module.exports=api;
