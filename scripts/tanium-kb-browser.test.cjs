@@ -454,9 +454,32 @@ test("mismatched complete GMUD name never silently generates number-only client 
   b.element("schedGmudTitle").value="GMUD 1007 - CLIENTE | 1ªONDA";
   b.element("input").value="VM-APP01 WIN/2022";
   b.read("generate();generateClosure();");
-  assert(b.element("emailText").innerHTML.includes("Nome completo da GMUD pendente"));
-  assert(b.element("closureEmailText").innerHTML.includes("Nome completo da GMUD pendente"));
+  assert(b.element("emailText").innerHTML.includes("GMUD 1008 - [NOME COMPLETO PENDENTE]"));
+  assert(b.element("closureEmailText").innerHTML.includes("GMUD 1008 - [NOME COMPLETO PENDENTE]"));
+  assert(b.element("emailText").innerHTML.includes("VM-APP01"));
+  assert(!b.element("emailText").innerHTML.includes("GMUD 1007"));
   assert.equal(b.read("buildSchedulingScript()"),null);
+});
+
+test("a mail body without number or dates still renders both drafts and clears old scheduling metadata", () => {
+  const b=browser(true);
+  b.element("onlyPoweredOn").checked=true;
+  b.element("schedGmud").value="1007";
+  b.element("schedGmudTitle").value="GMUD 1007 - CLIENTE ANTIGO";
+  b.element("schedDate").value="2026-12-03";b.element("schedTime").value="22:00";
+  b.element("gmudEmailRaw").value="Olá, pessoal!\nEstou organizando a GMUD DE ATUALIZAÇÕES PATCHES DE SEGURANÇA\nHOSTNAME: IP: SO:\nVM-APP01 192.0.2.1 WIN/2016\nVM-APP02 192.0.2.2 WIN/2016\nPATCHES DISPONIBILIZADOS\nKB5131291";
+  b.read("parseGmudEmail();generateClosure();");
+  for(const id of ["schedGmud","schedGmudTitle","schedDate","schedTime"])assert.equal(b.element(id).value,"");
+  for(const id of ["emailText","closureEmailText"]){
+    assert(b.element(id).innerHTML.includes("GMUD [NÚMERO PENDENTE]"));
+    assert(b.element(id).innerHTML.includes("VM-APP01"));
+    assert(!b.element(id).innerHTML.includes("CLIENTE ANTIGO"));
+  }
+  assert.equal(b.read("buildSchedulingScript()"),null);
+  assert.equal(b.read('processInput().manualEntries.filter(e => e.hostname).length'),2);
+  assert(!b.element("emailText").innerHTML.includes('<strong>KB5131291</strong>'));
+  assert(b.element("emailText").innerHTML.includes('IP: 192.0.2.1'));
+  assert.equal(b.read('extractFullGmudName("GMUD - TITULO SEM NUMERO", "")'),"");
 });
 
 test("manual full GMUD title escapes HTML and PowerShell quotes", () => {
@@ -550,6 +573,8 @@ test("standalone hosts inherit only an unambiguous peer family, never its OS ver
 
 test("manual scope generates copyable targets without including Server 2012 R2", () => {
   const b=browser(true);
+  b.element("schedGmud").value="1234";
+  b.element("schedGmudTitle").value="GMUD 1234 - CLIENTE TESTE | SEGURANÇA";
   b.element("onlyPoweredOn").checked=true;
   b.element("input").value="VWCSC018 192.0.2.1 WIN/2022\nVM-LEGACY01 192.0.2.2 WIN/2012 R2\n192.0.2.3 WIN/2022";
   b.context.currentCatalog=snapshot(true,true);

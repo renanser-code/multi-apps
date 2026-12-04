@@ -113,7 +113,8 @@ assert(html.includes("grid-template-columns:repeat(2,minmax(0,1fr))"), "resultad
 assert(html.includes("align-items:stretch"), "paineis paralelos devem preencher toda a altura disponivel");
 assert(html.includes("grid-template-rows:repeat(2,minmax(0,1fr))"), "resultados da coluna esquerda devem preencher o espaco vertical");
 const requiredCcList = "noc@br.clara.net; henrique.urbaninho@claranet.com; filipe.evangelista@claranet.com; aliffe.santos@claranet.com";
-getElement("schedGmudTitle").value = "GMUD XXX - TEST | Atualizações de Segurança";
+getElement("schedGmud").value = "1234";
+getElement("schedGmudTitle").value = "GMUD 1234 - TEST | Atualizações de Segurança";
 assert(html.includes(`id="schedCc" value="${requiredCcList}"`), "campo Cc deve iniciar com todos os destinatarios obrigatorios");
 assert.strictEqual(vm.runInContext('ensureRequiredCc("")', sandbox), requiredCcList);
 assert.strictEqual(vm.runInContext('ensureRequiredCc("cliente@empresa.com; NOC@BR.CLARA.NET; RONALD.MAGALHAES@CLARANET.COM")', sandbox), `cliente@empresa.com; NOC@BR.CLARA.NET; henrique.urbaninho@claranet.com; filipe.evangelista@claranet.com; aliffe.santos@claranet.com`);

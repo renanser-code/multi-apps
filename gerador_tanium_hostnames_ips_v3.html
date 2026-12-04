@@ -569,6 +569,7 @@ SV-DBS-BARUEL02&nbsp;&nbsp;&nbsp;10.255.68.9 - Garantir integridade dos backups
       <!-- Generated Email text area box -->
       <div class="result-box" style="border-left: 4px solid #8b5cf6; background: #1a1525;">
         <label style="color: #c084fc; font-size: 16px;">📧 Texto pronto para E-mail (Lista de VMs)</label>
+        <div id="emailMetadataWarning" role="status" style="display:none;color:#fbbf24;margin:8px 0;"></div>
         <div id="emailText" contenteditable="true" style="min-height: 180px; font-family: 'Segoe UI', Arial, sans-serif; font-size: 14px; background: #020617; border: 1px solid #334155; border-radius: 10px; padding: 12px; overflow-y: auto; color: #f9fafb; white-space: pre-wrap; line-height: 1.5;"></div>
         <div class="hint">Este texto já vem estruturado em formato Rich Text (HTML). Ao clicar em "Copiar texto p/ E-mail", as VMs em <strong>negrito</strong> serão copiadas formatadas e prontas para colar diretamente no corpo do e-mail do Outlook.</div>
       </div>
@@ -642,6 +643,7 @@ SV-DBS-BARUEL02&nbsp;&nbsp;&nbsp;10.255.68.9 - Garantir integridade dos backups
         </div>
 
         <label style="color: #86efac; font-size: 14px; margin-top: 16px;">Texto pronto para E-mail de Encerramento</label>
+        <div id="closureMetadataWarning" role="status" style="display:none;color:#fbbf24;margin:8px 0;"></div>
         <div id="closureEmailText" contenteditable="true" style="min-height: 150px; font-family: 'Segoe UI', Arial, sans-serif; font-size: 14px; background: #020617; border: 1px solid #334155; border-radius: 10px; padding: 12px; overflow-y: auto; color: #f9fafb; white-space: pre-wrap; line-height: 1.5;"></div>
       </div>
       </div>
@@ -1119,11 +1121,12 @@ let filteredScopeTableRows = [];
 
 // Initialize form default dates (today)
 const today = new Date();
-document.getElementById("schedDate").value = today.toISOString().split("T")[0];
+const localToday = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
+document.getElementById("schedDate").value = localToday;
 const currentHours = String(today.getHours()).padStart(2, '0');
 const currentMinutes = String(today.getMinutes()).padStart(2, '0');
 document.getElementById("schedTime").value = `${currentHours}:${currentMinutes}`;
-document.getElementById("closureDate").value = today.toISOString().split("T")[0];
+document.getElementById("closureDate").value = localToday;
 document.getElementById("closureTime").value = `${currentHours}:${currentMinutes}`;
 
 const MSRC_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -1782,6 +1785,7 @@ function isLikelyHostnameToken(token) {
   const shortName = value.split(".")[0];
   const lowerShortName = shortName.toLowerCase();
   if (HOSTNAME_WORD_DENYLIST.has(lowerShortName)) return false;
+  if (/^(?:kb|gmud|rfc)\d+$/i.test(shortName)) return false;
   if (/^(gmud|kb|os|ip|ipv)\b/i.test(shortName)) return false;
   if (/^\d/.test(shortName)) return false;
   if (/^(x86|x64|amd64|arm64)(-|$)/i.test(shortName)) return false;
@@ -2670,6 +2674,7 @@ function updateOperationalOverview(data, suggestedKbs, unsupportedNotices, monit
 }
 
 function extractFullGmudName(text, number) {
+  if (!String(number || "").trim()) return "";
   const value = String(text || "").replace(/\*\*/g, "");
   const pattern = new RegExp(`\\bGMUD[\\s:#-]*${escapeRegExp(number)}\\s*[-\\u2013\\u2014]\\s*([^\\r\\n]+)`, "i");
   const match = value.match(pattern);
@@ -2692,12 +2697,26 @@ function getFullGmudName() {
     || extractFullGmudName(document.getElementById("gmudEmailRaw").value, number);
 }
 
-function getEmailGmudName() {
+function getEmailGmudName(allowDraft = true) {
+  const number = document.getElementById("schedGmud").value.trim();
+  const knownNumber = Boolean(number && number !== "XXX");
   const fullName = getFullGmudName();
-  if (fullName) return fullName;
-  if (document.getElementById("schedGmudTitle").value.trim()) return "";
-  const number = document.getElementById("schedGmud").value.trim() || "XXX";
+  if (fullName && knownNumber) return fullName;
+  if (!knownNumber) return allowDraft ? "GMUD [NÚMERO PENDENTE] - [NOME COMPLETO PENDENTE]" : "";
+  if (document.getElementById("schedGmudTitle").value.trim()) {
+    return allowDraft ? `GMUD ${number} - [NOME COMPLETO PENDENTE]` : "";
+  }
   return `GMUD ${number}`;
+}
+
+function updateEmailMetadataWarnings() {
+  const pending = !getEmailGmudName(false);
+  for (const id of ["emailMetadataWarning", "closureMetadataWarning"]) {
+    const element = document.getElementById(id);
+    if (!element) continue;
+    element.textContent = pending ? "Rascunho: número ou nome da GMUD pendente/incompatível. Confira os campos antes do envio; o agendamento está bloqueado." : "";
+    element.style.display = pending ? "block" : "none";
+  }
 }
 
 function getUnconfirmedCommunicationServers(data) {
@@ -2718,6 +2737,7 @@ function getUnconfirmedCommunicationServers(data) {
 }
 
 function generate() {
+  updateEmailMetadataWarnings();
   const gmudNumber = document.getElementById("schedGmud").value || "XXX";
   const data = processInput();
 
@@ -2835,7 +2855,8 @@ function generate() {
     if (unconfirmed.length) {
       emailHtml += "<br><strong>Servidores sem confirmação no CMDB:</strong><br>Os servidores abaixo foram informados na GMUD e precisam ser validados antes da aplicação dos patches.<br><br>";
       for (const server of unconfirmed) {
-        emailHtml += `- <strong>${escapeHtml(server.name)}</strong>${formatEmailSystemText(getVmEmailClassification(server.name))}<br>`;
+        const details = getCustomerEmailVmInfo(server);
+        emailHtml += `- <strong>${escapeHtml(server.name)}</strong>${formatEmailSystemText(getVmEmailClassification(server.name))}${details ? ` (${escapeHtml(details)})` : ""}<br>`;
       }
     }
 
@@ -4038,6 +4059,7 @@ function buildClosureEmailHtml() {
 }
 
 function generateClosure() {
+  updateEmailMetadataWarnings();
   const html = buildClosureEmailHtml();
   document.getElementById("closureEmailText").innerHTML = html;
   const feedback = document.getElementById("closureFeedback");
@@ -4333,7 +4355,7 @@ function copyText(id) {
 // ── Scheduling Script Core ─────────────────────────────────────────────────
 
 function buildSchedulingScript() {
-  const fullGmudName = getEmailGmudName();
+  const fullGmudName = getEmailGmudName(false);
   if (!fullGmudName) return null;
   const gmudNum    = document.getElementById("schedGmud").value.trim() || "XXX";
   const schedDate  = document.getElementById("schedDate").value;   // YYYY-MM-DD
@@ -4543,10 +4565,10 @@ function parseGmudEmail() {
   serverLines = extractGmudServerLines(raw);
 
   // 5. Fill in the form fields (except emails — user will confirm via selector)
-  if (gmudNum) document.getElementById("schedGmud").value = gmudNum;
+  document.getElementById("schedGmud").value = gmudNum;
   document.getElementById("schedGmudTitle").value = extractFullGmudName(raw, gmudNum);
-  if (schedDate) document.getElementById("schedDate").value = schedDate;
-  if (schedTime) document.getElementById("schedTime").value = schedTime;
+  document.getElementById("schedDate").value = schedDate;
+  document.getElementById("schedTime").value = schedTime;
   if (serverLines.length) document.getElementById("input").value = serverLines.join("\n");
 
   // 6. Build email selector UI
