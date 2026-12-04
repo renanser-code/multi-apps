@@ -23,7 +23,7 @@
 <div id="feedback" role="status" aria-live="polite"></div><div class="table-wrap"><table><thead><tr><th scope="col">Hostname</th><th scope="col">IP</th><th scope="col">Cliente</th><th scope="col">Estado</th><th scope="col">Sistema operacional</th></tr></thead><tbody id="rows"><tr><td colspan="5"><div class="empty"><img class="empty-icon" alt="" src="server.svg" style="filter:invert(80%)"><strong>Nenhuma consulta realizada</strong></div></td></tr></tbody></table></div><div class="foot"><span id="rowCount">0 registros</span><span>Correspondência exata por nome ou FQDN</span></div></section></div></main>
 <footer>Consulta de inventário · sem alteração no CMDB ou execução de patches</footer>
 <dialog id="emailDialog" class="email-dialog" aria-labelledby="emailHeading"><div class="email-heading"><h2 id="emailHeading">E-mail de conferência</h2><button id="closeEmail">Fechar</button></div><label for="emailGmudName">Nome completo da GMUD</label><input id="emailGmudName" placeholder="GMUD 1265 - CLIENTE | ATUALIZAÇÕES DE SEGURANÇA"><label for="emailSubject">Assunto</label><input id="emailSubject" readonly><label for="emailCc">Cópia (Cc)</label><input id="emailCc" readonly><div id="emailPreview" class="email-preview"></div><div class="buttons"><button id="copySubject">Copiar assunto</button><button id="copyCc">Copiar Cc</button><button id="copyEmail">Copiar texto</button><button id="copyEmailRich" class="primary">Copiar formatado</button></div><p id="emailFeedback" role="status"></p></dialog>
-<script src="gmud.js"></script>
+<script src="gmud.js?v=20261203-email"></script>
 <script>
 // CORE-BEGIN
 const CmdbCore = (() => {

@@ -7,3 +7,4 @@
 - Test with `node --test consultor-cmdb/lookup.test.cjs consultor-cmdb/gmud.test.cjs` and check desktop/mobile before release.
 - Deliver changes to GitHub and `%USERPROFILE%\OneDrive - Claranet\Documentos\Consultor CMDB`, preserving a rollback and verifying file equality.
 - Do not commit inventory, email bodies, credentials or private test evidence.
+- Bump the gmud.js script URL version whenever changing that module, to avoid a new HTML page using a cached older API.
