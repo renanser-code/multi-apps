@@ -21,3 +21,7 @@ node --test consultor-cmdb/lookup.test.cjs
 ```
 
 O icone server.svg e fornecido pelo projeto Lucide. Consulte LICENSE-lucide.txt.
+
+Logo Claranet: copia do arquivo publicado em https://www.claranet.com/claranet-logo.svg, mantida localmente para nao depender de uma requisicao externa ao abrir o consultor. A marca pertence a Claranet.
+
+Novas funcoes de interpretacao ou transformacao do corpo dos emails de GMUD exigem proposta e aprovacao do usuario antes de implementar. A inclusao do logo nao altera o processamento de emails.

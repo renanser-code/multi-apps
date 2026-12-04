@@ -49,4 +49,6 @@ test('CSV quotes values and neutralizes spreadsheet formulas',()=>{
 test('the standalone page parses and includes no public CORS proxy or persistent inventory',()=>{
   for(const script of html.matchAll(/<script>([\s\S]*?)<\/script>/g)) new Function(script[1]);
   assert(!/corsproxy|localStorage|sessionStorage/.test(html));
+  assert(html.includes('src="claranet-logo.svg" alt="Claranet"'));
+  assert(fs.readFileSync(path.join(__dirname,'claranet-logo.svg'),'utf8').includes('<svg'));
 });
