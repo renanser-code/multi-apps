@@ -14,15 +14,15 @@ function snapshot(fresh = true, newer = false) {
     sync: { status: "success", lastSuccessfulAt: fresh ? now.toISOString() : "2026-11-12T10:00:00Z", lastCompleteSuccessAt: now.toISOString(), errors: [] } };
 }
 
-function browser(realGenerators = false) {
+function browser(realGenerators = false, time = now) {
   const elements = new Map();
   const timers = new Map();
   const stored = new Map();
   const events = new Map();
   let timerId = 0;
   class Clock extends Date {
-    constructor(...args) { super(...(args.length ? args : [now.getTime()])); }
-    static now() { return now.getTime(); }
+    constructor(...args) { super(...(args.length ? args : [time.getTime()])); }
+    static now() { return time.getTime(); }
   }
   const element = id => {
     if (!elements.has(id)) elements.set(id, { value: "", checked: false, textContent: "", innerHTML: "", style: {}, disabled: false,
@@ -758,6 +758,34 @@ test("previous-month catalog is not accepted after Patch Tuesday; direct sync re
   assert.equal(calls, 1);
   assert.equal(b.read('KB_CATALOG["2025"].kb'), "KB6000004");
   assert.equal(b.element("kbSyncStatus").className, "kb-sync-status ok");
+});
+
+test("on release day a recent previous-month catalog tries the Pages mirror even from a local file", async () => {
+  const time = new Date("2026-11-10T17:30:00Z");
+  const b = browser(false, time);
+  b.context.location = { protocol: "file:", href: "file:///C:/Manuais/gerador_tanium_hostnames_ips_v3.html" };
+  const old = snapshot();
+  const current = snapshot(true, true);
+  for (const data of [old, current]) {
+    data.sync.lastSuccessfulAt = data.sync.lastCompleteSuccessAt = time.toISOString();
+  }
+  const urls = [];
+  b.context.TaniumKbSync.request = async url => {
+    urls.push(url);
+    return url.includes("raw.githubusercontent.com") ? old : current;
+  };
+  b.context.TaniumKbSync.synchronize = async () => assert.fail("The mirror has the current release");
+  await b.load();
+  assert.equal(urls.length, 2);
+  assert.match(urls[1], /renanser-code\.github\.io/);
+  assert.equal(b.read('KB_CATALOG["2025"].kb'), "KB6000004");
+  assert.equal(b.element("kbSyncStatus").className, "kb-sync-status ok");
+  const fallback = browser(false, time);
+  fallback.context.TaniumKbSync.request = async () => old;
+  fallback.context.TaniumKbSync.synchronize = async () => old;
+  await fallback.load();
+  assert.equal(fallback.element("kbSyncStatus").className, "kb-sync-status warning");
+  assert.equal([...fallback.timers.values()].at(-1).delay, 60000);
 });
 
 test("overlapping requests share one in-flight synchronization", async () => {

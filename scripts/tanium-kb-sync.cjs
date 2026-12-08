@@ -233,7 +233,7 @@
     if (!snapshot?.sync?.lastSuccessfulAt || now - new Date(snapshot.sync.lastSuccessfulAt) > 90 * 60 * 1000) reasons.push("Ultima consulta oficial ha mais de 90 minutos");
     if (snapshot?.sync?.status !== "success") reasons.push("Uma ou mais fontes oficiais estao indisponiveis");
     const currentMonth = monthLabel(now);
-    if (now.getTime() >= patchTuesday(now).getTime() + 24 * 60 * 60 * 1000) {
+    if (now.getTime() >= patchTuesday(now).getTime()) {
       const lagging = Object.keys(SERVERS).filter(version => (snapshot?.catalog?.[version]?.releaseDate || "") < `${currentMonth}-01`);
       if (lagging.length) reasons.push(`Ciclo ${currentMonth} ainda nao confirmado para Server ${lagging.join(", ")}`);
     }

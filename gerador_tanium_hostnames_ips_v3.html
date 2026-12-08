@@ -887,7 +887,7 @@ SV-DBS-BARUEL02&nbsp;&nbsp;&nbsp;10.255.68.9 - Garantir integridade dos backups
     if (!snapshot?.sync?.lastSuccessfulAt || now - new Date(snapshot.sync.lastSuccessfulAt) > 90 * 60 * 1000) reasons.push("Ultima consulta oficial ha mais de 90 minutos");
     if (snapshot?.sync?.status !== "success") reasons.push("Uma ou mais fontes oficiais estao indisponiveis");
     const currentMonth = monthLabel(now);
-    if (now.getTime() >= patchTuesday(now).getTime() + 24 * 60 * 60 * 1000) {
+    if (now.getTime() >= patchTuesday(now).getTime()) {
       const lagging = Object.keys(SERVERS).filter(version => (snapshot?.catalog?.[version]?.releaseDate || "") < `${currentMonth}-01`);
       if (lagging.length) reasons.push(`Ciclo ${currentMonth} ainda nao confirmado para Server ${lagging.join(", ")}`);
     }
@@ -1110,6 +1110,7 @@ let isApiLoaded = false;
 let kbCatalogSource = "Backup local - não sincronizado";
 let kbCatalogDocumentId = "";
 const AUTOMATIC_KB_CATALOG_URL = "https://raw.githubusercontent.com/renanser-code/multi-apps/main/tanium_kb_catalog.v2.json";
+const PUBLISHED_KB_CATALOG_URL = "https://renanser-code.github.io/multi-apps/tanium_kb_catalog.v2.json";
 // CMDB Data Cache
 let cmdbDatabase = [];
 let isCmdbLoaded = false;
@@ -1597,13 +1598,20 @@ async function fetchAutomaticKbCatalog() {
   if (typeof location !== "undefined" && /^https?:$/.test(location.protocol)) {
     urls.push(new URL("tanium_kb_catalog.v2.json", location.href).href);
   }
+  urls.push(PUBLISHED_KB_CATALOG_URL);
   let error;
-  for (const url of urls) {
+  let best;
+  for (const url of new Set(urls)) {
     try {
       const snapshot = await TaniumKbSync.request(`${url}?t=${Date.now()}`, { json: true, attempts: 2, timeoutMs: 10000 });
-      return TaniumKbSync.validateSnapshot(snapshot);
+      TaniumKbSync.validateSnapshot(snapshot);
+      const ordered = best && (best.sync.lastSuccessfulAt || "") > (snapshot.sync.lastSuccessfulAt || "")
+        ? [best, snapshot] : [snapshot, best || {}];
+      best = TaniumKbSync.monthlySnapshot(...ordered);
+      if (TaniumKbSync.freshness(best).length === 0) return best;
     } catch (failure) { error = failure; }
   }
+  if (best) return best;
   throw error;
 }
 
@@ -1646,7 +1654,7 @@ function loadLatestKBsFromMicrosoft() {
   const button = document.getElementById("kbSyncRefresh");
   if (button) button.disabled = true;
   kbSyncPromise = synchronizeKbCatalog().then(snapshot => {
-    const requiresRetry = !snapshot || snapshot.sync.status !== "success" || Boolean(kbBrowserError);
+    const requiresRetry = !snapshot || TaniumKbSync.freshness(snapshot).length > 0 || Boolean(kbBrowserError);
     kbSyncFailures = requiresRetry ? kbSyncFailures + 1 : 0;
     scheduleKbSync(requiresRetry ? Math.min(60000 * 2 ** Math.min(kbSyncFailures - 1, 4), KB_POLL_INTERVAL) : KB_POLL_INTERVAL);
     return snapshot;
