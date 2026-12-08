@@ -2691,10 +2691,15 @@ function extractFullGmudName(text, number) {
   return "";
 }
 
+function normalizeGmudInvitation(text) {
+  // Outlook copies private-use icons alongside the event title and date.
+  return String(text || "").replace(/\p{Co}/gu, " ").replace(/[\u200b\ufeff]/g, "");
+}
+
 function getFullGmudName() {
   const number = document.getElementById("schedGmud").value.trim() || "XXX";
   return extractFullGmudName(document.getElementById("schedGmudTitle").value, number)
-    || extractFullGmudName(document.getElementById("gmudEmailRaw").value, number);
+    || extractFullGmudName(normalizeGmudInvitation(document.getElementById("gmudEmailRaw").value), number);
 }
 
 function getEmailGmudName(allowDraft = true) {
@@ -4489,20 +4494,24 @@ function extractGmudServerLines(raw) {
     const tokens = trimmed.split(/\s+/);
     const standaloneHost = tokens.length === 1 && isLikelyHostnameToken(tokens[0]);
     const structuredHost = isLikelyHostnameToken(tokens[0]) && (findIps(trimmed).length > 0 || getOsLabelFromText(trimmed));
-    const legacyHost = trimmed.length <= 150 && /\b[A-Z]{2,}[-][A-Z0-9][A-Z0-9-]{2,}/i.test(trimmed);
+    const legacyHost = !trimmed.endsWith(";") && trimmed.length <= 150 && /\b[A-Z]{2,}[-][A-Z0-9][A-Z0-9-]{2,}/i.test(trimmed);
     if (standaloneHost || structuredHost || findIps(trimmed).length > 0 || legacyHost) serverLines.push(trimmed);
   }
   return [...new Set(serverLines)];
 }
 
 function parseGmudEmail() {
-  const raw = document.getElementById("gmudEmailRaw").value;
+  const raw = normalizeGmudInvitation(document.getElementById("gmudEmailRaw").value);
   if (!raw.trim()) {
     alert("Cole o e-mail da GMUD na área de texto antes de analisar.");
     return;
   }
 
-  const lines = raw.split(/\r?\n/);
+  const lines = raw.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
+  const heading = /^.{0,300}\bGMUD[\s:#-]*\d+\b/i.test(lines[0])
+    ? lines[0] : lines.find(line => /^(?:assunto|subject):/i.test(line)) || lines[0];
+  const headingNumber = heading.match(/\bGMUD[\s:#-]*(\d+)\b/i)?.[1];
+  const headingTitle = extractFullGmudName(heading, headingNumber);
   let gmudNum = "";
   let schedDate = "";
   let schedTime = "";
@@ -4517,7 +4526,7 @@ function parseGmudEmail() {
     /CR[\s\-:#]*([\d]+)/i
   ];
   for (const pat of gmudPatterns) {
-    const m = raw.match(pat);
+    const m = (headingTitle ? heading : raw).match(pat);
     if (m) { gmudNum = m[1]; break; }
   }
 
@@ -4525,8 +4534,8 @@ function parseGmudEmail() {
   // Tries: DD/MM/YYYY HH:MM | DD-MM-YYYY HH:MM | YYYY-MM-DD HH:MM | 15 de julho de 2026 às 22:00
   const dateTimePatterns = [
     // DD/MM/YYYY HH:MM
-    { re: /(\d{2})[\/\-](\d{2})[\/\-](\d{4})[\s\wà@\-]*(\d{2}):(\d{2})/i,
-      build: m => ({ date: `${m[3]}-${m[2]}-${m[1]}`, time: `${m[4]}:${m[5]}` }) },
+    { re: /\b(\d{1,2})[\/-](\d{1,2})[\/-](\d{4})[\s,;@-]*(?:(?:às|as|at)\s+)?\b([01]?\d|2[0-3]):([0-5]\d)\b/i,
+      build: m => ({ date: `${m[3]}-${m[2].padStart(2,'0')}-${m[1].padStart(2,'0')}`, time: `${m[4].padStart(2,'0')}:${m[5]}` }) },
     // YYYY-MM-DD HH:MM
     { re: /(\d{4})-(\d{2})-(\d{2})[T\s]+(\d{2}):(\d{2})/i,
       build: m => ({ date: `${m[1]}-${m[2]}-${m[3]}`, time: `${m[4]}:${m[5]}` }) },
@@ -4547,14 +4556,22 @@ function parseGmudEmail() {
       }
     }
   ];
-  for (const { re, build } of dateTimePatterns) {
-    const m = raw.match(re);
-    if (m) {
+  const nextLine = lines[lines.indexOf(heading) + 1];
+  const agendaLine = nextLine && /^(?:seg(?:unda)?|ter(?:[çc]a)?|qua(?:rta)?|qui(?:nta)?|sex(?:ta)?|s[áa]b(?:ado)?|dom(?:ingo)?)(?:-feira)?\.?\s*,/i.test(nextLine)
+    ? nextLine : "";
+  for (const source of headingTitle && agendaLine ? [agendaLine, raw] : [raw]) {
+    for (const { re, build } of dateTimePatterns) {
+      const m = source.match(re);
+      if (!m) continue;
       const dt = build(m);
+      const parsed = new Date(dt.date);
+      if (!Number.isFinite(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== dt.date
+        || !/^([01]\d|2[0-3]):[0-5]\d$/.test(dt.time)) continue;
       schedDate = dt.date;
       schedTime = dt.time;
       break;
     }
+    if (schedDate) break;
   }
 
   // 3. Extract ALL email addresses from the ENTIRE text
@@ -4566,7 +4583,7 @@ function parseGmudEmail() {
 
   // 5. Fill in the form fields (except emails — user will confirm via selector)
   document.getElementById("schedGmud").value = gmudNum;
-  document.getElementById("schedGmudTitle").value = extractFullGmudName(raw, gmudNum);
+  document.getElementById("schedGmudTitle").value = headingTitle || extractFullGmudName(raw, gmudNum);
   document.getElementById("schedDate").value = schedDate;
   document.getElementById("schedTime").value = schedTime;
   if (serverLines.length) document.getElementById("input").value = serverLines.join("\n");

@@ -435,6 +435,32 @@ test("subject ending with the GMUD number keeps the full activity name in both e
   assert.equal(b.read('extractFullGmudName("OUTRO CLIENTE | SEGURANÇA | GMUD 1266", "1265")'),"");
 });
 
+test("Outlook invitation uses the main GMUD and the first time of an overnight range", () => {
+  const b = browser(true);
+  b.element("gmudEmailRaw").value = [
+    "CLIENTE EXEMPLO | ATUALIZAÇÕES DE SEGURANÇA - GMUD 1111 \uE508",
+    "\uE508",
+    "Qua, 09/12/2026, 19:00 a Qui, 10/12/2026, 03:30",
+    "OUTRO CLIENTE | ATUALIZAÇÕES DE SEGURANÇA - GMUD 2222",
+    "01/12/2026 11:30",
+    "GRUPO-NOC;",
+    "HOSTNAME: IP: SO:",
+    "VM-APP01\u2002\u2002192.0.2.1\u2002WIN/2022"
+  ].join("\r\n");
+  b.read("parseGmudEmail();generateClosure();");
+  const title = "GMUD 1111 - CLIENTE EXEMPLO | ATUALIZAÇÕES DE SEGURANÇA";
+  assert.equal(b.element("schedGmud").value, "1111");
+  assert.equal(b.element("schedGmudTitle").value, title);
+  assert.equal(b.element("schedDate").value, "2026-12-09");
+  assert.equal(b.element("schedTime").value, "19:00");
+  assert.equal(b.element("previewDatetime").textContent, "09/12/2026 às 19:00");
+  assert.match(b.element("previewServers").textContent, /VM-APP01/);
+  assert(!b.element("previewServers").textContent.includes("GRUPO-NOC"));
+  assert(b.element("emailText").innerHTML.includes(title));
+  assert(b.element("closureEmailText").innerHTML.includes(title));
+  assert(b.read("buildClosureReportHtml()").includes(title));
+});
+
 test("optional GMUD title allows opening, closure and scheduling without inventing a title", () => {
   const b=browser(true);
   b.element("schedGmud").value="1058";
