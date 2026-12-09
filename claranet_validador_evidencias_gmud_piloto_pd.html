@@ -3357,6 +3357,15 @@ function applyEvidenceResultsToServers(servers, evidenceText, observationText, e
 
 function inferClosureClient(data) {
   const validName = value => value && !/^(?:n\/a|não informado|nao informado|desconhecido|-)$/i.test(value);
+  const isActivity = value => /^(?:\d+\s*[ªº°ao]?\s*onda\s+(?:de\s+)?)?(?:atualizac|patch(?:es)?\b|seguranca\b|manutencao\b|implantacao\b)/.test(normalizeOsDetectionText(value).trim());
+  const title = getFullGmudName().match(/^GMUD\s+\d+\s+-\s*(.+)$/i)?.[1] || "";
+  const [head, activity] = title.split("|", 2);
+  const separator = [...head.matchAll(/\s+[-\u2013\u2014]\s+/g)]
+    .find(match => isActivity(head.slice(match.index + match[0].length)));
+  const fromTitle = (separator ? head.slice(0, separator.index) : activity?.trim() ? head : "").trim();
+  // The title names the client for the change, even when its VMs have different CMDB labels.
+  if (validName(fromTitle) && !isActivity(fromTitle)) return fromTitle;
+
   const fromCmdb = new Map();
   if (data.isCmdbApplied) {
     for (const vm of data.activeVMs || []) {
@@ -3364,12 +3373,7 @@ function inferClosureClient(data) {
       if (validName(name)) fromCmdb.set(name.toLowerCase(), name);
     }
   }
-  if (fromCmdb.size > 1) return "";
-  // A pipe separates the client from the activity in the GMUD title.
-  const match = getFullGmudName().match(/^GMUD\s+\d+\s+-\s*([^|]+)\|\s*\S/i);
-  const fromTitle = match?.[1].trim() || "";
-  if (validName(fromTitle) && !/^(?:atualiza[çc][aãõo]|patch(?:es)?\b|seguran[çc]a\b|manuten[çc][aã]o|implanta[çc][aã]o)/i.test(fromTitle)) return fromTitle;
-  return fromCmdb.values().next().value || "";
+  return fromCmdb.size === 1 ? fromCmdb.values().next().value : "";
 }
 
 function syncClosureClient(data) {
