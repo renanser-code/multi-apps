@@ -13,8 +13,7 @@ function replaceOne(pattern, replacement) {
   html = html.replace(pattern, replacement);
 }
 
-// Keep workflow code from the operational HTML; remove local-only integrations and defaults.
-replaceOne(/^async function loadCmdbData\(\) \{[\s\S]*?^\}\n\n/gm, "");
+// Keep the shared CMDB integration, but strip internal recipients and named VM lists.
 for (const name of ["REQUIRED_CC_EMAILS", "VISA_THIRD_WAVE_VM_NAMES", "DATABASE_VM_NAMES", "CRITICAL_VISA_VM_NAMES", "MONITORED_VM_ALERTS"]) {
   replaceOne(new RegExp(`^const ${name} = \\[\\s*[\\s\\S]*?\\];`, "gm"), `const ${name} = [];`);
 }
@@ -24,24 +23,24 @@ for (const field of ["schedCc", "closureExecutor"]) {
   replaceOne(new RegExp(`(id="${field}" value=")[^"]*"`, "g"), '$1"');
 }
 
-replaceOne(/Integração CMDB ClaraHub \(API DataLake\)/g, "Inventário CMDB");
-replaceOne(/(id="cmdbApiStatus")>Pronto para carregar base de dados\./g, '$1 role="status">Nenhum inventário importado.');
-replaceOne(/<button class="orange" id="btnLoadCmdb" onclick="loadCmdbData\(\)">[^<]*<\/button>/g,
-  '<button class="orange" type="button" onclick="document.getElementById(\'cmdbImport\').click()">Importar inventário CMDB (.json)</button>');
-replaceOne(/^[ \t]*<label for="cmdbImport">[^<]*<\/label>\n/gm, "");
-replaceOne(/<input type="file" id="cmdbImport" /g, '<input type="file" id="cmdbImport" hidden ');
-replaceOne(/A listagem considera apenas as VMs com status Ligada no inventário\./g,
-  "O JSON autorizado é lido no navegador. A API do CMDB está disponível na versão local.");
-
+const generator = await readFile(new URL("../gerador_tanium_hostnames_ips_v3.html", import.meta.url), "utf8");
+const existingCmdb = generator.match(/const directUrl\s*=\s*"(https:\/\/clarahub\.claranet\.com\.br\/cmdb-servers-api\/api\/getDataLake)"/)?.[1];
+const validatorCmdb = html.match(/const directUrl\s*=\s*"([^"]+)"/)?.[1];
+if (!existingCmdb || validatorCmdb !== existingCmdb) {
+  throw new Error("CMDB URL must match the credential-free endpoint already published by the generator.");
+}
 const allowedHosts = new Set([
   "api.msrc.microsoft.com", "learn.microsoft.com", "www.catalog.update.microsoft.com",
   "support.microsoft.com", "raw.githubusercontent.com", "renanser-code.github.io",
-  "cdn.jsdelivr.net", "cdnjs.cloudflare.com", "claragpt.claranet.com"
+  "cdn.jsdelivr.net", "cdnjs.cloudflare.com", "claragpt.claranet.com", "clarahub.claranet.com.br"
 ]);
-for (const [, host] of html.matchAll(/https?:\/\/([a-z0-9.-]+)/gi)) {
+for (const [url, host] of html.matchAll(/https?:\/\/([a-z0-9.-]+)[^\s"'`<>]*/gi)) {
   if (!allowedHosts.has(host.toLowerCase())) throw new Error(`Unreviewed publication host: ${host}`);
+  if (host.toLowerCase() === "clarahub.claranet.com.br" && url !== existingCmdb) {
+    throw new Error("Unexpected ClaraHub URL in published HTML.");
+  }
 }
-if (/getDataLake|corsproxy|(?:\b\d{1,3}\.){3}\d{1,3}\b|[\w.%+-]+@(?:br\.clara\.net|claranet\.com)|-----BEGIN [A-Z ]*PRIVATE KEY-----|gh[pousr]_[\w]{20,}/i.test(html)) {
+if (/corsproxy|(?:\b\d{1,3}\.){3}\d{1,3}\b|[\w.%+-]+@(?:br\.clara\.net|claranet\.com)|-----BEGIN [A-Z ]*PRIVATE KEY-----|gh[pousr]_[\w]{20,}/i.test(html)) {
   throw new Error("Publication stopped: review private data or credentials in the HTML.");
 }
 

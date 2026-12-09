@@ -324,19 +324,20 @@
       <div class="cmdb-section" id="section-cmdb">
         <div class="cmdb-header">
           <div class="cmdb-title">
-            🌐 Inventário CMDB
+            🌐 Integração CMDB ClaraHub (API DataLake)
           </div>
-          <div class="cmdb-status" id="cmdbApiStatus" role="status">Nenhum inventário importado.</div>
+          <div class="cmdb-status" id="cmdbApiStatus" role="status">Pronto para carregar base de dados.</div>
         </div>
         <div class="cmdb-toolbar">
           <div>
             <div class="row" style="margin: 0 0 10px 0;">
-              <button class="orange" type="button" onclick="document.getElementById('cmdbImport').click()">Importar inventário CMDB (.json)</button>
+              <button class="orange" id="btnLoadCmdb" onclick="loadCmdbData()">1. Carregar Base CMDB</button>
               <button class="purple" id="btnFilterStatus" onclick="generate()" disabled>2. Atualizar Status das VMs</button>
             </div>
-            <input type="file" id="cmdbImport" hidden accept=".json,application/json" onchange="importCmdbInventory(this)">
+            <label for="cmdbImport">Importar exportação autorizada do CMDB (.json)</label>
+            <input type="file" id="cmdbImport" accept=".json,application/json" onchange="importCmdbInventory(this)">
             <div class="hint" style="color: #cbd5e1;">
-              O JSON autorizado é lido no navegador. A API do CMDB está disponível na versão local.
+              A listagem considera apenas as VMs com status Ligada no inventário.
             </div>
           </div>
           <div class="kb-quick-search">
@@ -1633,6 +1634,45 @@ function initializeKbSynchronization() {
   return loadLatestKBsFromMicrosoft();
 }
 // CMDB API ClaraHub Loader
+async function loadCmdbData() {
+  const statusLabel = document.getElementById("cmdbApiStatus");
+  const btnLoad = document.getElementById("btnLoadCmdb");
+  const btnFilter = document.getElementById("btnFilterStatus");
+  if (btnLoad.disabled) return;
+  statusLabel.innerText = "Carregando base do CMDB...";
+  statusLabel.style.color = "#f59e0b";
+  btnLoad.disabled = true;
+
+  try {
+    const directUrl = "https://clarahub.claranet.com.br/cmdb-servers-api/api/getDataLake";
+    const response = await fetch(directUrl, {
+      cache: "no-store", credentials: "omit", redirect: "error", signal: AbortSignal.timeout(30000)
+    });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+
+    const records = await response.json();
+    if (!Array.isArray(records) || !records.length ||
+        !records.every(record => record && typeof record === "object" &&
+          (!record.HostName || typeof record.HostName === "string")) ||
+        !records.some(record => record.HostName || record.IP)) throw new Error("Resposta inválida do CMDB.");
+    cmdbDatabase = records;
+    isCmdbLoaded = true;
+
+    const poweredOnCount = cmdbDatabase.filter(server => normalizeCmdbPowerStatus(server.Status) === "Ligada").length;
+    statusLabel.innerText = `Base CMDB carregada! (${poweredOnCount} servidores LIGADOS)`;
+    statusLabel.style.color = "#10b981";
+    btnFilter.disabled = false;
+    btnLoad.innerText = "Recarregar Base CMDB";
+    generate();
+    generateClosure();
+  } catch(err) {
+    statusLabel.innerText = `Não foi possível consultar a API do CMDB. ${isCmdbLoaded ? "Inventário anterior mantido." : "Tente novamente ou importe um JSON autorizado."}`;
+    statusLabel.style.color = "#ef4444";
+  } finally {
+    btnLoad.disabled = false;
+  }
+}
+
 async function importCmdbInventory(input) {
   const file = input.files?.[0];
   if (!file) return;
