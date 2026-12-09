@@ -2565,6 +2565,7 @@ function buildGmudReview(data, suggestedKbs, unsupportedNotices, monitoredAlerts
 
 function updateOperationalOverview(data, suggestedKbs, unsupportedNotices, monitoredAlerts) {
   const review = buildGmudReview(data, suggestedKbs, unsupportedNotices, monitoredAlerts);
+  syncClosureClient(data);
   const client = getClosureClientName(data) || "Não informado";
   const gmud = String(document.getElementById("schedGmud")?.value || "XXX").trim();
   const setText = (id, value) => {
@@ -3283,17 +3284,36 @@ function applyEvidenceResultsToServers(servers, evidenceText, observationText, e
   });
 }
 
-function getClosureClientName(data) {
-  const manualClient = document.getElementById("closureClient").value.trim();
-  if (manualClient) return manualClient;
-
-  if (data.isCmdbApplied && data.activeVMs && data.activeVMs.length > 0) {
-    const info = data.activeVMs[0].info || "";
-    const match = info.match(/Cliente:\s*([^|]+)/i);
-    if (match) return match[1].trim();
+function inferClosureClient(data) {
+  const validName = value => value && !/^(?:n\/a|não informado|nao informado|desconhecido|-)$/i.test(value);
+  const fromCmdb = new Map();
+  if (data.isCmdbApplied) {
+    for (const vm of data.activeVMs || []) {
+      const name = getScopeInfoValue(vm.info, "Cliente");
+      if (validName(name)) fromCmdb.set(name.toLowerCase(), name);
+    }
   }
+  if (fromCmdb.size > 1) return "";
+  // A pipe separates the client from the activity in the GMUD title.
+  const match = getFullGmudName().match(/^GMUD\s+\d+\s+-\s*([^|]+)\|\s*\S/i);
+  const fromTitle = match?.[1].trim() || "";
+  if (validName(fromTitle) && !/^(?:atualiza[çc][aãõo]|patch(?:es)?\b|seguran[çc]a\b|manuten[çc][aã]o|implanta[çc][aã]o)/i.test(fromTitle)) return fromTitle;
+  return fromCmdb.values().next().value || "";
+}
 
-  return "Nao informado";
+function syncClosureClient(data) {
+  const field = document.getElementById("closureClient");
+  const current = field.value.trim();
+  if (current && current !== field.dataset.autoClient) return;
+  const detected = inferClosureClient(data);
+  field.value = field.dataset.autoClient = detected;
+}
+
+function getClosureClientName(data) {
+  const field = document.getElementById("closureClient");
+  const current = field.value.trim();
+  if (current && current !== field.dataset.autoClient) return current;
+  return inferClosureClient(data) || "Não informado";
 }
 
 const CLARA_GPT_URL = "https://claragpt.claranet.com/c/new";
@@ -4107,6 +4127,7 @@ function buildClosureEmailHtml() {
   const observations = payload.observations || "Sem observações adicionais.";
   let html = `Senhores, boa noite.<br><br>Encerramento da ${escapeHtml(emailGmudName)}.<br><br>`;
 
+  html += `<strong>Cliente:</strong> ${escapeHtml(payload.client)}<br>`;
   html += `<strong>Status final:</strong> ${escapeHtml(payload.status)}<br>`;
   html += `<strong>Data/Hora de encerramento:</strong> ${escapeHtml(payload.closureDateTime)}<br><br>`;
   if (payload.unconfirmedServers.length) {
@@ -4709,6 +4730,12 @@ function parseGmudEmail() {
   serverLines = extractGmudServerLines(raw);
 
   // 5. Fill in the form fields (except emails — user will confirm via selector)
+  const previousGmud = document.getElementById("schedGmud").value.trim();
+  if (previousGmud && gmudNum && gmudNum !== previousGmud) {
+    const clientField = document.getElementById("closureClient");
+    clientField.value = "";
+    delete clientField.dataset.autoClient;
+  }
   document.getElementById("schedGmud").value = gmudNum;
   document.getElementById("schedGmudTitle").value = headingTitle || extractFullGmudName(raw, gmudNum);
   document.getElementById("schedDate").value = schedDate;
