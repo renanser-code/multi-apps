@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Claranet | Validador de Evidências GMUD - Piloto P&amp;D</title>
+  <title>Claranet | Validador de Evidências GMUD</title>
   <style>
     * { box-sizing:border-box; }
     body { margin:0; padding:10px; background:#0f172a; color:#f9fafb; font-family:Arial, Helvetica, sans-serif; }
@@ -246,18 +246,11 @@
     <div class="header">
       <h1>Claranet | Validador de Evidências GMUD</h1>
       <div class="subtitle">
-        Piloto para avaliação pelo P&amp;D | Command Center | Responsável: Renan Serafim Pires
+        Command Center | Responsável: Renan Serafim Pires
       </div>
       <div class="row">
-        <button class="success" type="button" onclick="loadDemoEvidence()">Carregar demonstração</button>
         <a href="#section-closure">Ir para o encerramento</a>
       </div>
-      <details>
-        <summary>Sobre o piloto</summary>
-        <p>Objetivo: conferir o status de atualização por VM antes de gerar o e-mail e o relatório de encerramento. A demonstração inclui uma evidência simulada e uma transcrição simulada, com 5 VMs concluídas, 1 em instalação e 1 aguardando o início do deploy.</p>
-        <p>A demonstração funciona nesta página e também no HTML baixado. O atalho do ClaraGPT está disponível no HTML baixado: abre o portal interno e copia o prompt, sem enviar arquivos. O OCR e a leitura de PDF carregam bibliotecas externas sob demanda. A base do CMDB é simulada.</p>
-        <p>Protótipo para avaliação. Use somente dados fictícios nesta versão. O uso operacional com evidências de clientes depende de avaliação e autorização internas.</p>
-      </details>
     </div>
 
     <div class="operations-bar" aria-label="Resumo operacional e navegação">
@@ -272,7 +265,7 @@
         <div class="operations-stat"><strong id="summaryIssues">0</strong><span>Alertas</span></div>
       </div>
       <nav class="quick-nav" aria-label="Navegação rápida do gerador">
-        <a href="#section-input">Entrada</a><a href="#section-cmdb">Base simulada e KBs</a><a href="#section-email-source">E-mail recebido</a><a href="#section-schedule">Agendamento</a><a href="#section-tanium">Tanium</a><a href="#section-communication">Comunicação</a><a href="#section-closure">Encerramento</a>
+        <a href="#section-input">Entrada</a><a href="#section-cmdb">CMDB e KBs</a><a href="#section-email-source">E-mail recebido</a><a href="#section-schedule">Agendamento</a><a href="#section-tanium">Tanium</a><a href="#section-communication">Comunicação</a><a href="#section-closure">Encerramento</a>
       </nav>
     </div>
 
@@ -280,8 +273,7 @@
       <div class="grid" id="section-input">
         <div>
           <label for="input">Entrada bruta</label>
-          <textarea id="input" placeholder="SV-DEMO-01 192.0.2.1 Linux"></textarea>
-          <div class="example">Exemplo: SV-DEMO-01 192.0.2.1 Oracle Linux</div>
+          <textarea id="input" placeholder="Hostname, IP e sistema operacional das VMs da GMUD"></textarea>
         </div>
 
         <div>
@@ -335,18 +327,18 @@
       <div class="cmdb-section" id="section-cmdb">
         <div class="cmdb-header">
           <div class="cmdb-title">
-            Base demonstrativa
+            Inventário CMDB
           </div>
-          <div class="cmdb-status" id="cmdbApiStatus">Base simulada não carregada.</div>
+          <div class="cmdb-status" id="cmdbApiStatus" role="status">Nenhum inventário importado.</div>
         </div>
         <div class="cmdb-toolbar">
           <div>
             <div class="row" style="margin: 0 0 10px 0;">
-              <button class="orange" id="btnLoadCmdb" onclick="loadDemoEvidence()">Carregar dados fictícios</button>
-              <button class="purple" id="btnFilterStatus" onclick="generate()" disabled>2. Atualizar Status das VMs</button>
+              <label for="cmdbImport">Exportação autorizada do CMDB (.json)</label>
+              <input type="file" id="cmdbImport" accept=".json,application/json" onchange="importCmdbInventory(this)">
             </div>
             <div class="hint" style="color: #cbd5e1;">
-              Esta cópia não consulta o CMDB de produção.
+              O arquivo é lido no navegador. A consulta direta ao CMDB de produção fica na versão operacional local.
             </div>
           </div>
           <div class="kb-quick-search">
@@ -463,7 +455,7 @@
           </div>
           <div style="grid-column: 1 / -1;">
             <label for="schedGmudTitle">Nome completo da GMUD</label>
-            <input type="text" id="schedGmudTitle" placeholder="GMUD 1007 - LIOTECNICA | 1ªONDA ATUALIZAÇÕES DE SEGURANÇA">
+            <input type="text" id="schedGmudTitle" placeholder="Título completo do convite">
           </div>
           <div style="grid-column: span 2;">
             <label for="schedTo">Para (To) — separados por ;</label>
@@ -659,7 +651,7 @@
           <span class="copy-feedback" id="closureFeedback">Encerramento atualizado.</span>
         </div>
 
-        <details class="clara-review" id="claraReviewPanel" hidden>
+        <details class="clara-review" id="claraReviewPanel">
           <summary>Conferência assistida pelo ClaraGPT</summary>
           <div class="row">
             <button class="blue" type="button" id="claraOpenPortal" onclick="openClaraReview()">Abrir ClaraGPT e copiar prompt</button>
@@ -1643,6 +1635,47 @@ function initializeKbSynchronization() {
   return loadLatestKBsFromMicrosoft();
 }
 // CMDB API ClaraHub Loader
+async function importCmdbInventory(input) {
+  const file = input.files?.[0];
+  if (!file) return;
+  const feedback = document.getElementById("cmdbApiStatus");
+  try {
+    if (file.size > 30 * 1024 * 1024) throw new Error("Arquivo acima de 30 MB.");
+    const payload = JSON.parse((await file.text()).replace(/^\ufeff/, ""));
+    const rows = Array.isArray(payload) ? payload : payload?.value;
+    if (!Array.isArray(rows) || !rows.length) throw new Error("O JSON deve conter uma lista de registros do CMDB.");
+    const field = (row, key) => typeof row?.[key] === "string" ? row[key].trim() : "";
+    const records = rows.map(row => {
+      const host = field(row, "HostName");
+      const ip = field(row, "IP");
+      return {
+        HostName: /^[A-Za-z0-9][A-Za-z0-9._-]{0,252}$/.test(host) ? host : "",
+        IP: isValidIp(ip) ? ip : "",
+        Customer: field(row, "Customer").replace(/[\r\n|]/g, " "),
+        SO: field(row, "SO").replace(/[\r\n|]/g, " "),
+        Status: field(row, "Status"),
+        ServerID: field(row, "ServerID"),
+        ServerUUID: field(row, "ServerUUID")
+      };
+    }).filter(row => row.HostName || row.IP);
+    if (!records.length) throw new Error("Nenhum hostname ou IP válido foi encontrado.");
+    const poweredOn = records.filter(row => normalizeCmdbPowerStatus(row.Status) === "Ligada").length;
+    cmdbDatabase = records;
+    isCmdbLoaded = true;
+    const refresh = document.getElementById("btnFilterStatus");
+    if (refresh) refresh.disabled = false;
+    feedback.style.color = "#34d399";
+    feedback.textContent = `Inventário importado: ${poweredOn} VM(s) ligadas.`;
+    generate();
+    generateClosure();
+  } catch (error) {
+    feedback.style.color = "#fca5a5";
+    feedback.textContent = `Não foi possível importar o inventário. ${error.message}`;
+  } finally {
+    input.value = "";
+  }
+}
+
 function isValidIp(ip) {
   const parts = ip.split(".");
   if (parts.length !== 4) return false;
@@ -2146,8 +2179,8 @@ function processInput() {
     const copyLines = [];
     
     // Create lookup maps from CMDB database
-    const cmdbHostMap = {};
-    const cmdbIpMap = {};
+    const cmdbHostMap = Object.create(null);
+    const cmdbIpMap = Object.create(null);
     cmdbDatabase.forEach(server => {
       if (server.HostName) {
         const key = server.HostName.toLowerCase().split(".")[0];
@@ -2289,8 +2322,8 @@ function processInput() {
         
         if (!onlyPoweredOn || status === "Ligada") {
         listHtml += `<div class="vm-item">
-          <span><strong>${srv.displayName}</strong> (${details})</span>
-          <span class="status-badge ${badgeClass}">${status}</span>
+          <span><strong>${escapeHtml(srv.displayName)}</strong> (${escapeHtml(details)})</span>
+          <span class="status-badge ${badgeClass}">${escapeHtml(status)}</span>
         </div>`;
         if (osConflict) listHtml += `<div class="small">${escapeHtml(srv.displayName)}: ${escapeHtml(osConflict)}</div>`;
         }
@@ -2311,7 +2344,7 @@ function processInput() {
         scopedEntries.push(createOsEntry(entryHost, entryIps, srv.lineOs || srv.sourceLine));
         
         if (!onlyPoweredOn) listHtml += `<div class="vm-item">
-          <span><strong>${srv.displayName}</strong> (${details})</span>
+          <span><strong>${escapeHtml(srv.displayName)}</strong> (${escapeHtml(details)})</span>
           <span class="status-badge status-desconhecido">Desconhecido</span>
         </div>`;
         if (!onlyPoweredOn) copyLines.push(`${srv.displayName} | CMDB: Nao encontrado | Status: Desconhecido`);
@@ -2673,7 +2706,7 @@ function generate() {
   const targets = data.manualTargets || data;
   const pendingTargets = (data.unknownVMs || []).filter(vm => vm.unmatched);
   const source = data.isCmdbApplied
-    ? pendingTargets.length ? "CMDB e entrada da GMUD sem confirmação" : "filtrados pela API"
+    ? pendingTargets.length ? "CMDB e entrada da GMUD sem confirmação" : "filtrados pelo inventário"
     : "entrada manual, sem validação do CMDB";
   document.getElementById("cleanHostnamesLabel").textContent = `Hostnames identificados (${source})`;
   document.getElementById("cleanIpsLabel").textContent = `IPs identificados (${source})`;
@@ -3327,77 +3360,11 @@ const CLARA_REVIEW_PROMPT = [
 ].join("\n");
 let claraPreview = null;
 let claraApproved = null;
-let demoEvidenceFiles = null;
-
 function localClaraReview() {
   return location.protocol === "file:";
 }
 
-function claraReviewAvailable() {
-  return localClaraReview() || demoEvidenceFiles === closureEvidenceFiles;
-}
-
-function updateClaraReviewAvailability() {
-  document.getElementById("claraReviewPanel").hidden = !claraReviewAvailable();
-  document.getElementById("claraOpenPortal").hidden = !localClaraReview();
-}
-
-updateClaraReviewAvailability();
-
-async function loadDemoEvidence() {
-  const set = (id, value) => { document.getElementById(id).value = value; };
-  const records = Array.from({ length: 7 }, (_, i) => ({
-    HostName: `SV-DEMO-0${i + 1}`, IP: `192.0.2.${i + 1}`,
-    Customer: "Cliente Exemplo", SO: "Oracle Linux", Status: "Ligada",
-    detail: i === 0 ? "Pre-Install Scan - Retry 5"
-      : i === 1 ? "Download Complete, Waiting for Deployment Start Time"
-      : "Complete, All Patches Applied"
-  }));
-  const canvas = document.createElement("canvas");
-  canvas.width = 1200;
-  canvas.height = 404;
-  const ctx = canvas.getContext("2d");
-  ctx.fillStyle = "#17212d";
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
-  ctx.fillStyle = "#fff";
-  ctx.font = "bold 25px Arial";
-  ctx.fillText("Tanium | Evidência simulada para demonstração", 24, 36);
-  ctx.font = "bold 20px Arial";
-  ctx.fillText("Computer Name", 24, 70);
-  ctx.fillText("Status", 330, 70);
-  records.forEach((row, index) => {
-    const y = 83 + index * 45;
-    ctx.fillStyle = index % 2 ? "#1f2937" : "#283545";
-    ctx.fillRect(0, y, canvas.width, 44);
-    ctx.fillStyle = "#fff";
-    ctx.font = "20px Arial";
-    ctx.fillText(row.HostName, 24, y + 28);
-    ctx.fillText(row.detail, 330, y + 28);
-  });
-  const image = await new Promise(resolve => canvas.toBlob(resolve, "image/png"));
-  if (!image) return;
-  resetClaraReview(false);
-  clearClosureEvidence();
-  isCmdbLoaded = true;
-  cmdbDatabase = records;
-  document.getElementById("cmdbApiStatus").textContent = "Base simulada carregada (7 VMs ligadas).";
-  document.getElementById("btnFilterStatus").disabled = false;
-  set("gmudEmailRaw", "");
-  set("input", records.map(row => `${row.HostName} ${row.IP} ${row.SO}`).join("\n"));
-  set("schedGmud", "90001");
-  set("schedGmudTitle", "GMUD 90001 - CLIENTE EXEMPLO | ATUALIZAÇÕES DE SEGURANÇA");
-  set("closureClient", "Cliente Exemplo");
-  set("closureExecutor", "Operador Exemplo");
-  set("closureObservations", "Demonstração com dados fictícios.");
-  set("claraResponse", records.map(row => `${row.HostName} | ${row.detail}`).join("\n"));
-  handleClosureEvidenceFiles([new File([image], "Evidência simulada - GMUD 90001.png", { type: "image/png" })]);
-  demoEvidenceFiles = closureEvidenceFiles;
-  updateClaraReviewAvailability();
-  const panel = document.getElementById("claraReviewPanel");
-  panel.open = true;
-  previewClaraReview();
-  panel.scrollIntoView({ block: "start" });
-}
+document.getElementById("claraOpenPortal").hidden = !localClaraReview();
 
 async function openClaraReview() {
   if (!localClaraReview()) return;
@@ -3472,7 +3439,6 @@ function collectClaraReview(raw, servers) {
 }
 
 function previewClaraReview() {
-  if (!claraReviewAvailable()) return;
   resetClaraReview(false);
   const raw = document.getElementById("claraResponse").value.trim();
   const servers = getClosureServerItems(processInput());
@@ -3498,7 +3464,7 @@ function previewClaraReview() {
 }
 
 function confirmClaraReview() {
-  if (!claraReviewAvailable() || !claraPreview?.matched || !document.getElementById("claraConfirm").checked) return;
+  if (!claraPreview?.matched || !document.getElementById("claraConfirm").checked) return;
   const raw = document.getElementById("claraResponse").value.trim();
   if (claraPreview.raw !== raw || claraPreview.files !== closureEvidenceFiles ||
       claraPreview.key !== claraScopeKey(getClosureServerItems(processInput()))) {
@@ -3512,7 +3478,7 @@ function confirmClaraReview() {
 }
 
 function resolvePilotEvidence(servers, evidenceText, observations, evidenceState) {
-  if (claraReviewAvailable() && claraApproved?.files === closureEvidenceFiles && claraApproved.key === claraScopeKey(servers)
+  if (claraApproved?.files === closureEvidenceFiles && claraApproved.key === claraScopeKey(servers)
       && claraApproved.raw === document.getElementById("claraResponse").value.trim()) {
     return servers.map(server => ({ ...server, ...claraApproved.results.get(server.name), reviewedViaClara: true }));
   }
@@ -3642,7 +3608,6 @@ function getClosurePayload() {
     closureDateTime: formatDisplayDateTime(closureDate, closureTime),
     observations,
     claraReviewed,
-    claraSimulated: claraReviewed && demoEvidenceFiles === closureEvidenceFiles,
     servers,
     unconfirmedServers,
     evidenceAnalysisState,
@@ -3698,7 +3663,6 @@ function handleClosureEvidenceFiles(fileList) {
     file
   }));
   closureEvidenceFiles = [...closureEvidenceFiles, ...additions];
-  updateClaraReviewAvailability();
   updateClosureEvidenceList();
   generate();
 
@@ -3719,7 +3683,6 @@ function handleClosureEvidenceFiles(fileList) {
 
 function clearClosureEvidence() {
   closureEvidenceFiles = [];
-  updateClaraReviewAvailability();
   const input = document.getElementById("closureEvidenceInput");
   if (input) input.value = "";
   updateClosureEvidenceList();
@@ -4137,7 +4100,7 @@ function buildClosureEmailHtml() {
   const payload = getClosurePayload();
   const emailGmudName = getEmailGmudName();
   if (!emailGmudName) return "<strong>Nome completo da GMUD pendente:</strong> confira se o título corresponde ao número da GMUD antes de gerar o e-mail de encerramento.";
-  if (payload.scopeBlocked) return "<strong>Escopo não liberado:</strong> nenhuma VM confirmada como ligada pela API. Carregue a base CMDB e revise a conferência antes de gerar o encerramento.";
+  if (payload.scopeBlocked) return "<strong>Escopo não liberado:</strong> nenhuma VM confirmada como ligada no inventário. Revise o escopo antes de gerar o encerramento.";
   if (isVisaEmailScope({ activeVMs: payload.servers })) return buildVisaClosureEmailHtml(payload, emailGmudName);
   const observations = payload.observations || "Sem observações adicionais.";
   let html = `Senhores, boa noite.<br><br>Encerramento da ${escapeHtml(emailGmudName)}.<br><br>`;
@@ -4333,8 +4296,7 @@ function buildClosureReportHtml() {
     : "";
   const evidenceValidationHtml = payload.evidenceFiles.length > 0
     ? `<h2>Validação das Evidências</h2>
-    ${payload.claraSimulated ? "<p>Resultados de demonstração com transcrição simulada, sem consulta ao ClaraGPT.</p>"
-      : payload.claraReviewed ? "<p>Resultados transcritos com auxílio do ClaraGPT e conferidos pelo operador com os anexos originais.</p>" : ""}
+    ${payload.claraReviewed ? "<p>Resultados transcritos com auxílio do ClaraGPT e conferidos pelo operador com os anexos originais.</p>" : ""}
     <p><strong>${payload.evidencedSuccessServers.length} de ${payload.servers.length} servidor(es)</strong> foram identificados nas evidências com resultado de atualização concluída com sucesso.${payload.allServersEvidencedSuccessfully ? " Todo o escopo foi validado como Complete, All Patches Applied." : " Os demais itens permanecem detalhados abaixo para validação ou tratamento."}</p>`
     : "";
 
@@ -4949,7 +4911,7 @@ const origGenerate = generate;
 generate();
 generateClosure();
 updateScriptPreview();
-renderKbSyncStatus();
+initializeKbSynchronization();
 </script>
 </body>
 </html>
