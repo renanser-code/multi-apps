@@ -174,9 +174,9 @@
       box-shadow: 0 30px 60px rgba(245, 158, 11, 0.12);
     }
 
-    .app-card.autoreframer:hover {
-      border-color: rgba(99, 102, 241, 0.4);
-      box-shadow: 0 30px 60px rgba(99, 102, 241, 0.12);
+    .app-card.validator:hover {
+      border-color: rgba(45, 212, 191, 0.4);
+      box-shadow: 0 30px 60px rgba(45, 212, 191, 0.12);
     }
 
     .app-top {
@@ -230,9 +230,10 @@
       border: 1px solid rgba(245, 158, 11, 0.2);
     }
 
-    .autoreframer .app-icon {
-      background: linear-gradient(135deg, #1e1b4b, #312e81);
-      border: 1px solid rgba(99, 102, 241, 0.2);
+    .validator .app-icon {
+      background: linear-gradient(135deg, #134e4a, #0f302f);
+      border: 1px solid rgba(45, 212, 191, 0.25);
+      color: #99f6e4;
     }
 
     .app-card h2 {
@@ -274,7 +275,7 @@
     .copacenter .btn-launch { color: var(--green); }
     .tanium .btn-launch { color: var(--cyan); }
     .atlas .btn-launch { color: var(--amber); }
-    .autoreframer .btn-launch { color: var(--indigo); }
+    .validator .btn-launch { color: #5eead4; }
 
     .launch-arrow {
       transition: transform 0.25s cubic-bezier(0.25, 0.8, 0.25, 1);
@@ -380,19 +381,6 @@
         </div>
       </a>
 
-      <!-- Gerador Tanium v2 -->
-      <a href="gerador_tanium_hostnames_ips_v2.html" class="app-card tanium">
-        <div class="app-top">
-          <div class="app-icon">⚡</div>
-          <h2>Gerador Tanium v2</h2>
-          <p>Ferramenta operacional para geracao, validacao e formatacao rapida de hostnames e IPs no padrao de expressoes regulares (Regex) exigido pelo Tanium.</p>
-        </div>
-        <div class="app-footer">
-          <span class="btn-launch">Abrir Gerador <span class="launch-arrow">➔</span></span>
-          <span class="tech-tag">HTML / Tool</span>
-        </div>
-      </a>
-
       <!-- Gerador Tanium v3 -->
       <a href="gerador_tanium_hostnames_ips_v3.html" class="app-card tanium" style="border-color: rgba(139, 92, 246, 0.25);">
         <div class="app-top">
@@ -403,6 +391,23 @@
         <div class="app-footer">
           <span class="btn-launch">Abrir V3 <span class="launch-arrow">➔</span></span>
           <span class="tech-tag">Agendador / CMDB API</span>
+        </div>
+      </a>
+
+      <!-- Claranet | Validador de Evidências GMUD -->
+      <a href="claranet_validador_evidencias_gmud_piloto_pd.html" class="app-card validator">
+        <div class="app-top">
+          <div class="app-icon" aria-hidden="true">
+            <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M9 15l2 2 4-4"/>
+            </svg>
+          </div>
+          <h2>Claranet | Validador de Evidências GMUD</h2>
+          <p>Conferência por VM e geração de e-mail e relatório de encerramento. Piloto do Command Center com dados fictícios.</p>
+        </div>
+        <div class="app-footer">
+          <span class="btn-launch">Abrir Validador <span class="launch-arrow">➔</span></span>
+          <span class="tech-tag">Piloto P&amp;D</span>
         </div>
       </a>
 
@@ -419,18 +424,6 @@
         </div>
       </a>
 
-      <!-- Atlas AI 360 AutoReframer -->
-      <a href="https://github.com/renanser-code/multi-apps/tree/main/atlas-ai-360-autoreframer" class="app-card autoreframer">
-        <div class="app-top">
-          <div class="app-icon">🔄</div>
-          <h2>Atlas AI 360º AutoReframer</h2>
-          <p>Aplicativo desktop para reenquadramento automático de vídeos de 360 graus de drones FPV (DJI Avata) usando IA YOLOv8 para seguir e estabilizar sujeitos.</p>
-        </div>
-        <div class="app-footer">
-          <span class="btn-launch">Ver no GitHub <span class="launch-arrow">➔</span></span>
-          <span class="tech-tag">Desktop App / Python</span>
-        </div>
-      </a>
     </div>
 
     <footer>
