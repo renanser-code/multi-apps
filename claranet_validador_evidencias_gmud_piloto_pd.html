@@ -451,7 +451,7 @@
           <div style="grid-column: span 3; border-top: 1px solid #334155; margin: 4px 0;"></div>
           <div>
             <label for="schedGmud">Número da GMUD</label>
-            <input type="text" id="schedGmud" placeholder="Ex: 100" value="100">
+            <input type="text" id="schedGmud" inputmode="numeric" placeholder="Ex.: 100">
           </div>
           <div>
             <label for="schedDate">Data (preenchida automaticamente)</label>
@@ -616,6 +616,10 @@
               <option>Cancelada</option>
               <option>Rollback executado</option>
             </select>
+          </div>
+          <div>
+            <label for="closureGmud">Número da GMUD</label>
+            <input type="text" id="closureGmud" inputmode="numeric" placeholder="Ex.: 100">
           </div>
           <div>
             <label for="closureClient">Cliente</label>
@@ -2658,6 +2662,9 @@ function getUnconfirmedCommunicationServers(data) {
 }
 
 function generate() {
+  const closureGmud = document.getElementById("closureGmud");
+  const gmudInput = document.getElementById("schedGmud");
+  if (closureGmud.value !== gmudInput.value) closureGmud.value = gmudInput.value;
   updateEmailMetadataWarnings();
   const gmudNumber = document.getElementById("schedGmud").value || "XXX";
   const data = processInput();
@@ -4757,6 +4764,7 @@ function parseGmudEmail() {
   feedback.style.display = "inline";
   setTimeout(() => feedback.style.display = "none", 3000);
   generate();
+  generateClosure();
   updateScriptPreview();
 }
 
@@ -4877,6 +4885,11 @@ function clearAll() {
 document.getElementById("input").addEventListener("input", () => { generate(); generateClosure(); });
 document.querySelectorAll("input[type=checkbox]").forEach(el => el.addEventListener("change", () => { generate(); generateClosure(); }));
 document.getElementById("schedGmud").addEventListener("input", () => { generate(); generateClosure(); updateScriptPreview(); });
+document.getElementById("closureGmud").addEventListener("input", event => {
+  const number = document.getElementById("schedGmud");
+  number.value = event.currentTarget.value;
+  number.dispatchEvent(new Event("input"));
+});
 document.getElementById("schedGmudTitle").addEventListener("input", () => { generate(); generateClosure(); updateScriptPreview(); });
 ["schedDate","schedTime","schedTo","schedCc"].forEach(id => {
   document.getElementById(id).addEventListener("input", () => { updateScriptPreview(); generate(); });
