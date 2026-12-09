@@ -126,6 +126,67 @@ test("OCR row reconstruction does not duplicate word sources or merge adjacent s
   assert.equal(b.read("buildStructuredOcrText(ocrFixture)"), "VM-APP01 Complete\nVM-APP02 Installing");
 });
 
+test("wide Tanium table correlates ten FQDNs with their own detailed success statuses", async () => {
+  const b = browser(true);
+  const names = Array.from({length:10}, (_, i) => `SRV-TEST-APP${String(i + 1).padStart(2, "0")}`);
+  const word = (text,x,y) => ({text,bbox:{x0:x,y0:y,y1:y+12}});
+  const header = [word("Computer",12,8),word("Name",72,8),word("Operating",235,8),word("Parent",710,8),
+    word("Status",760,8),word("Status",930,8),word("Currently",1120,8)];
+  const rows = names.map((name,i) => {
+    const y=31+i*23;
+    return [word(`${name}.example.test`,30,y),word("Windows",235,y),word("Complete",710,y+6),
+      word("Complete,",930,y+7),word("All",980,y+7),word("Patches",999,y+7),word(i === 1 ? "AppIied" : "Applied",1045,y+7),
+      word("Yes",1120,y)];
+  });
+  b.context.tableFixture = {data:{words:[...header,...rows.flat()]}};
+  b.element("input").value = names.map(name => `${name} WIN/2022`).join("\n");
+  b.element("schedGmud").value = "1234";
+  b.read(`closureEvidenceFiles=[{name:"tabela.png",type:"image/png",dataUrl:"source"}];runTesseractRecognize=async()=>tableFixture;`);
+  await b.read("analyzeClosureEvidenceStatus()");
+  assert.equal(b.element("closureStatus").value,"Concluída com sucesso");
+  assert.equal(b.read("getClosurePayload().evidencedSuccessServers.length"),10);
+  assert.match(b.element("closureEmailText").innerHTML,/Status final:<\/strong> Concluída com sucesso/);
+  assert.match(b.read("buildClosureReportHtml()"),/10 de 10 servidor/);
+  assert.doesNotMatch(b.element("closureEmailText").innerHTML,/validar manualmente|validação manual necessária/);
+
+  // A blank detailed cell must not inherit a neighboring VM's result.
+  b.context.tableFixture.data.words = [...header, ...rows.flat().filter(word =>
+    !(word.bbox.y0 === 31 + 3 * 23 + 7 && word.bbox.x0 >= 930 && word.bbox.x0 < 1120))];
+  await b.read("analyzeClosureEvidenceStatus()");
+  assert.equal(b.read("getClosurePayload().evidencedSuccessServers.length"),9);
+  assert.equal(b.read('getClosurePayload().servers.find(s=>s.name==="SRV-TEST-APP04").evidenceState'),"ocr_unmatched");
+  assert.equal(b.element("closureStatus").value,"Concluída com ressalvas");
+});
+
+test("a partial Complete prompts a second OCR pass and does not conflict with confirmed application", async () => {
+  const b = browser(true);
+  b.element("input").value = "VM-APP01 WIN/2022";
+  b.context.modes = [];
+  b.read(`closureEvidenceFiles=[{name:"table.png",type:"image/png",dataUrl:"source"}];runTesseractRecognize=async (source,progress,mode=6)=>{modes.push(mode);return {data:{text:mode===6?"VM-APP01 Complete":"VM-APP01 Complete, All Patches Applied"}};};`);
+  await b.read("analyzeClosureEvidenceStatus()");
+  assert.deepEqual(b.context.modes,[6,11]);
+  assert(b.read("getClosurePayload().allServersEvidencedSuccessfully"));
+  assert.equal(b.read('inferClosureResultFromEvidenceContext("VM-APP01 Download Complete")'),"Download Complete - instalacao nao confirmada");
+  assert.equal(b.read('inferClosureStatusFromEvidenceText("Currently Targeted Yes Complete").status'),"Concluída com ressalvas");
+  assert.equal(b.read('inferClosureResultFromEvidenceContext("VM-APP01 Complete, Not All Patches Applied")'),"Nao concluido na evidencia");
+});
+
+test("ambiguous hostnames can be recovered by the alternate OCR model without accepting unrelated VMs", async () => {
+  const b = browser(true);
+  b.context.Image = class {};
+  b.element("input").value = "VM-APP06 WIN/2022";
+  b.context.passes = [];
+  b.read(`closureEvidenceFiles=[{name:"table.png",type:"image/png",dataUrl:"source"}];
+    preprocessImageForOcr=async (source,variant="contrast")=>variant;
+    runTesseractRecognize=async (source,progress,mode=6,alternate=false)=>{
+      passes.push([source,mode,alternate]);
+      return {data:{text:(alternate?"VM-APP06":"VM-APP0G")+" Complete, All Patches Applied"}};
+    };`);
+  await b.read("analyzeClosureEvidenceStatus()");
+  assert.deepEqual(Array.from(b.context.passes, pass=>Array.from(pass)),[["contrast",6,false],["smooth",11,false],["color",6,true]]);
+  assert(b.read("getClosurePayload().allServersEvidencedSuccessfully"));
+});
+
 test("one file hostname cannot borrow a status from a separate evidence file", () => {
   const b = browser();
   b.read(`closureEvidenceFiles=[{type:"image/png",ocrText:"VM-APP01"},{type:"image/png",ocrText:"Complete All Patches Applied"}];`);
