@@ -255,7 +255,7 @@
       <details>
         <summary>Sobre o piloto</summary>
         <p>Objetivo: conferir o status de atualização por VM antes de gerar o e-mail e o relatório de encerramento. A demonstração inclui uma evidência simulada e uma transcrição simulada, com 5 VMs concluídas, 1 em instalação e 1 aguardando o início do deploy.</p>
-        <p>O exemplo completo funciona sem internet. O OCR por Tesseract.js e a leitura de PDF carregam bibliotecas externas sob demanda. O botão ClaraGPT abre o portal interno e copia o prompt; não envia arquivos. A base do CMDB neste arquivo é simulada.</p>
+        <p>A demonstração funciona nesta página e também no HTML baixado. O atalho do ClaraGPT está disponível no HTML baixado: abre o portal interno e copia o prompt, sem enviar arquivos. O OCR e a leitura de PDF carregam bibliotecas externas sob demanda. A base do CMDB é simulada.</p>
         <p>Protótipo para avaliação. Use somente dados fictícios nesta versão. O uso operacional com evidências de clientes depende de avaliação e autorização internas.</p>
       </details>
     </div>
@@ -662,7 +662,7 @@
         <details class="clara-review" id="claraReviewPanel" hidden>
           <summary>Conferência assistida pelo ClaraGPT</summary>
           <div class="row">
-            <button class="blue" type="button" onclick="openClaraReview()">Abrir ClaraGPT e copiar prompt</button>
+            <button class="blue" type="button" id="claraOpenPortal" onclick="openClaraReview()">Abrir ClaraGPT e copiar prompt</button>
             <button class="secondary" type="button" onclick="resetClaraReview(true)">Voltar ao OCR</button>
           </div>
           <label for="claraResponse">Resposta do ClaraGPT (hostname | status)</label>
@@ -3327,12 +3327,22 @@ const CLARA_REVIEW_PROMPT = [
 ].join("\n");
 let claraPreview = null;
 let claraApproved = null;
+let demoEvidenceFiles = null;
 
 function localClaraReview() {
   return location.protocol === "file:";
 }
 
-if (localClaraReview()) document.getElementById("claraReviewPanel").hidden = false;
+function claraReviewAvailable() {
+  return localClaraReview() || demoEvidenceFiles === closureEvidenceFiles;
+}
+
+function updateClaraReviewAvailability() {
+  document.getElementById("claraReviewPanel").hidden = !claraReviewAvailable();
+  document.getElementById("claraOpenPortal").hidden = !localClaraReview();
+}
+
+updateClaraReviewAvailability();
 
 async function loadDemoEvidence() {
   const set = (id, value) => { document.getElementById(id).value = value; };
@@ -3381,6 +3391,8 @@ async function loadDemoEvidence() {
   set("closureObservations", "Demonstração com dados fictícios.");
   set("claraResponse", records.map(row => `${row.HostName} | ${row.detail}`).join("\n"));
   handleClosureEvidenceFiles([new File([image], "Evidência simulada - GMUD 90001.png", { type: "image/png" })]);
+  demoEvidenceFiles = closureEvidenceFiles;
+  updateClaraReviewAvailability();
   const panel = document.getElementById("claraReviewPanel");
   panel.open = true;
   previewClaraReview();
@@ -3460,7 +3472,7 @@ function collectClaraReview(raw, servers) {
 }
 
 function previewClaraReview() {
-  if (!localClaraReview()) return;
+  if (!claraReviewAvailable()) return;
   resetClaraReview(false);
   const raw = document.getElementById("claraResponse").value.trim();
   const servers = getClosureServerItems(processInput());
@@ -3486,7 +3498,7 @@ function previewClaraReview() {
 }
 
 function confirmClaraReview() {
-  if (!localClaraReview() || !claraPreview?.matched || !document.getElementById("claraConfirm").checked) return;
+  if (!claraReviewAvailable() || !claraPreview?.matched || !document.getElementById("claraConfirm").checked) return;
   const raw = document.getElementById("claraResponse").value.trim();
   if (claraPreview.raw !== raw || claraPreview.files !== closureEvidenceFiles ||
       claraPreview.key !== claraScopeKey(getClosureServerItems(processInput()))) {
@@ -3500,7 +3512,7 @@ function confirmClaraReview() {
 }
 
 function resolvePilotEvidence(servers, evidenceText, observations, evidenceState) {
-  if (localClaraReview() && claraApproved?.files === closureEvidenceFiles && claraApproved.key === claraScopeKey(servers)
+  if (claraReviewAvailable() && claraApproved?.files === closureEvidenceFiles && claraApproved.key === claraScopeKey(servers)
       && claraApproved.raw === document.getElementById("claraResponse").value.trim()) {
     return servers.map(server => ({ ...server, ...claraApproved.results.get(server.name), reviewedViaClara: true }));
   }
@@ -3630,6 +3642,7 @@ function getClosurePayload() {
     closureDateTime: formatDisplayDateTime(closureDate, closureTime),
     observations,
     claraReviewed,
+    claraSimulated: claraReviewed && demoEvidenceFiles === closureEvidenceFiles,
     servers,
     unconfirmedServers,
     evidenceAnalysisState,
@@ -3685,6 +3698,7 @@ function handleClosureEvidenceFiles(fileList) {
     file
   }));
   closureEvidenceFiles = [...closureEvidenceFiles, ...additions];
+  updateClaraReviewAvailability();
   updateClosureEvidenceList();
   generate();
 
@@ -3705,6 +3719,7 @@ function handleClosureEvidenceFiles(fileList) {
 
 function clearClosureEvidence() {
   closureEvidenceFiles = [];
+  updateClaraReviewAvailability();
   const input = document.getElementById("closureEvidenceInput");
   if (input) input.value = "";
   updateClosureEvidenceList();
@@ -4318,7 +4333,8 @@ function buildClosureReportHtml() {
     : "";
   const evidenceValidationHtml = payload.evidenceFiles.length > 0
     ? `<h2>Validação das Evidências</h2>
-    ${payload.claraReviewed ? "<p>Resultados transcritos com auxílio do ClaraGPT e conferidos pelo operador com os anexos originais.</p>" : ""}
+    ${payload.claraSimulated ? "<p>Resultados de demonstração com transcrição simulada, sem consulta ao ClaraGPT.</p>"
+      : payload.claraReviewed ? "<p>Resultados transcritos com auxílio do ClaraGPT e conferidos pelo operador com os anexos originais.</p>" : ""}
     <p><strong>${payload.evidencedSuccessServers.length} de ${payload.servers.length} servidor(es)</strong> foram identificados nas evidências com resultado de atualização concluída com sucesso.${payload.allServersEvidencedSuccessfully ? " Todo o escopo foi validado como Complete, All Patches Applied." : " Os demais itens permanecem detalhados abaixo para validação ou tratamento."}</p>`
     : "";
 
