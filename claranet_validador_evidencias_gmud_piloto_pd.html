@@ -246,10 +246,7 @@
     <div class="header">
       <h1>Claranet | Validador de Evidências GMUD</h1>
       <div class="subtitle">
-        Command Center | Responsável: Renan Serafim Pires
-      </div>
-      <div class="row">
-        <a href="#section-closure">Ir para o encerramento</a>
+        Command Center | Agendamento, conferência de evidências e comunicação de GMUD
       </div>
     </div>
 
@@ -327,18 +324,19 @@
       <div class="cmdb-section" id="section-cmdb">
         <div class="cmdb-header">
           <div class="cmdb-title">
-            Inventário CMDB
+            🌐 Inventário CMDB
           </div>
           <div class="cmdb-status" id="cmdbApiStatus" role="status">Nenhum inventário importado.</div>
         </div>
         <div class="cmdb-toolbar">
           <div>
             <div class="row" style="margin: 0 0 10px 0;">
-              <label for="cmdbImport">Exportação autorizada do CMDB (.json)</label>
-              <input type="file" id="cmdbImport" accept=".json,application/json" onchange="importCmdbInventory(this)">
+              <button class="orange" type="button" onclick="document.getElementById('cmdbImport').click()">Importar inventário CMDB (.json)</button>
+              <button class="purple" id="btnFilterStatus" onclick="generate()" disabled>2. Atualizar Status das VMs</button>
             </div>
+            <input type="file" id="cmdbImport" hidden accept=".json,application/json" onchange="importCmdbInventory(this)">
             <div class="hint" style="color: #cbd5e1;">
-              O arquivo é lido no navegador. A consulta direta ao CMDB de produção fica na versão operacional local.
+              O JSON autorizado é lido no navegador. A API do CMDB está disponível na versão local.
             </div>
           </div>
           <div class="kb-quick-search">
@@ -615,7 +613,7 @@
           </div>
           <div>
             <label for="closureClient">Cliente</label>
-            <input type="text" id="closureClient" placeholder="Cliente Exemplo">
+            <input type="text" id="closureClient" placeholder="Nome do cliente">
           </div>
           <div>
             <label for="closureExecutor">Executor</label>
@@ -654,7 +652,7 @@
         <details class="clara-review" id="claraReviewPanel">
           <summary>Conferência assistida pelo ClaraGPT</summary>
           <div class="row">
-            <button class="blue" type="button" id="claraOpenPortal" onclick="openClaraReview()">Abrir ClaraGPT e copiar prompt</button>
+            <button class="blue" type="button" id="claraPromptButton" onclick="openClaraReview()">Copiar prompt do ClaraGPT</button>
             <button class="secondary" type="button" onclick="resetClaraReview(true)">Voltar ao OCR</button>
           </div>
           <label for="claraResponse">Resposta do ClaraGPT (hostname | status)</label>
@@ -3360,15 +3358,15 @@ const CLARA_REVIEW_PROMPT = [
 ].join("\n");
 let claraPreview = null;
 let claraApproved = null;
+
 function localClaraReview() {
   return location.protocol === "file:";
 }
 
-document.getElementById("claraOpenPortal").hidden = !localClaraReview();
+if (localClaraReview()) document.getElementById("claraPromptButton").textContent = "Abrir ClaraGPT e copiar prompt";
 
 async function openClaraReview() {
-  if (!localClaraReview()) return;
-  window.open(CLARA_GPT_URL, "_blank", "noopener,noreferrer");
+  if (localClaraReview()) window.open(CLARA_GPT_URL, "_blank", "noopener,noreferrer");
   const feedback = document.getElementById("claraFeedback");
   try {
     await navigator.clipboard.writeText(CLARA_REVIEW_PROMPT);
