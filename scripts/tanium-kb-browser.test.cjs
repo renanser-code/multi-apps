@@ -638,6 +638,53 @@ test("missing CMDB targets use declared Windows/Linux without guessing an unknow
   assert(!b.read("getClosurePayload().allServersEvidencedSuccessfully"));
 });
 
+test("parsed GMUD hostname/IP pairs flow into deploy outputs only without CMDB identity conflicts", () => {
+  const b = browser(true);
+  b.element("onlyPoweredOn").checked = true;
+  b.element("gmudEmailRaw").value = [
+    "GMUD 1234 - CLIENTE TESTE | SEGURANÇA",
+    "| Hostname | IP | SO |",
+    "| alpha | 192.0.2.11 | WIN/2022 |",
+    "- **orion** | IP: 192.0.2.12 | Debian Linux",
+    "Hostname: NODE-NORTH",
+    "IP: 192.0.2.13",
+    "Hostname: VM-STACK01",
+    "",
+    "IP: 192.0.2.21",
+    "",
+    "SO: Windows",
+    "gamma (Cliente: TESTE | IP: 192.0.2.22 | OS: Linux)",
+    "VM-ON01 192.0.2.14 WIN/2022",
+    "VM-OFF01 192.0.2.15 WIN/2022",
+    "VM-LEGACY01 192.0.2.16 WIN/2012",
+    "VM-WRONG01 192.0.2.17 WIN/2022",
+    "VM-BLANK01 192.0.2.18 WIN/2022",
+    "VM-DISAGREE01 192.0.2.19 WIN/2022",
+    "VM-RETIRED01 192.0.2.20 WIN/2022"
+  ].join("\n");
+  b.read("parseGmudEmail();");
+  assert.match(b.element("windowsHostnameRegex").value, /alpha/);
+  assert.match(b.element("linuxHostnameRegex").value, /orion/);
+  assert.match(b.element("windowsIpRegex").value, /192\.0\.2\.21/);
+  assert.match(b.element("linuxIpRegex").value, /192\.0\.2\.22/);
+  assert.match(b.element("ipRegex").value, /192\.0\.2\.13/);
+
+  const records = [
+    ["VM-ON01", "192.0.2.14", "Descontinuada"], ["VM-ON01", "192.0.2.14", "Ligada"],
+    ["VM-OFF01", "192.0.2.15", "Desligada"], ["VM-OTHER01", "192.0.2.17", "Ligada"],
+    ["VM-BLANK01", "", "Ligada"], ["VM-DISAGREE01", "192.0.2.31", "Ligada"],
+    ["VM-RETIRED01", "192.0.2.20", "Descontinuada"]
+  ].map(([HostName, IP, Status])=>({HostName, IP, Status, SO:"Windows Server 2022", Customer:"TESTE"}));
+  b.read(`isCmdbLoaded=true; cmdbDatabase=${JSON.stringify(records)}; generate(); generateClosure();`);
+  const result = b.read("processInput()");
+  assert.deepEqual(new Set(result.hostnames), new Set(["alpha", "orion", "NODE-NORTH", "VM-STACK01", "gamma", "VM-ON01", "VM-BLANK01"]));
+  assert.deepEqual(new Set(result.ips), new Set(["192.0.2.11", "192.0.2.12", "192.0.2.13", "192.0.2.14", "192.0.2.18", "192.0.2.21", "192.0.2.22"]));
+  assert.deepEqual(new Set(result.unknownVMs.filter(vm=>vm.cmdbConflict).map(vm=>vm.name)), new Set(["VM-WRONG01", "VM-DISAGREE01"]));
+  assert.match(b.element("gmudReviewItems").innerHTML, /hostname\/IP divergente/);
+  assert.match(b.element("emailText").innerHTML, /sem confirmação no CMDB/i);
+  assert.doesNotMatch(b.element("closureEmailText").innerHTML, /VM-WRONG01|VM-OTHER01|VM-DISAGREE01/);
+});
+
 test("standalone hosts inherit only an unambiguous peer family, never its OS version or power status", () => {
   const b=browser(true);
   b.element("onlyPoweredOn").checked=true;
@@ -775,14 +822,14 @@ test("a failed or malformed API reload replaces confirmed targets with labeled m
     const b=browser(true);
     b.context.console.error=()=>{};
     b.element("onlyPoweredOn").checked=true;
-    b.element("input").value="VM-MANUAL01 192.0.2.1 WIN/2022";
+    b.element("input").value="VM-ON01 192.0.2.1 WIN/2022\nVM-MANUAL01 192.0.2.2 WIN/2022";
     b.read('isCmdbLoaded=true;cmdbDatabase=[{HostName:"VM-ON01",IP:"192.0.2.1",Status:"ON"}];generate();');
     assert(b.element("hostnameRegex").value.includes("VM-ON01"));
     b.context.fetch=async()=>{if(!malformed)throw Error("offline");return {ok:true,json:async()=>({error:"bad"})};};
     await b.read("loadCmdbData()");
     assert.equal(b.read("isCmdbLoaded"),false);
     assert.equal(b.read("processInput().hostnames.length"),0);
-    assert(!b.element("hostnameRegex").value.includes("VM-ON01"));
+    assert(b.element("hostnameRegex").value.includes("VM-ON01"));
     assert.match(b.element("hostnameRegex").value,/VM-MANUAL01/);
     assert.match(b.element("cleanIpsLabel").textContent,/entrada manual/);
     assert(b.element("closureEmailText").innerHTML.includes("Sem confirmação no CMDB"));
