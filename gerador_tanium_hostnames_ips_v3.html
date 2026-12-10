@@ -1743,6 +1743,18 @@ function findIps(line) {
   return matches.filter(ip => !ignoreInvalid || isValidIp(ip));
 }
 
+function getLabeledGmudIp(line, scope) {
+  const labels = scope === "private" ? /(?:^|[\s|])(?:ip privado|private ip)\s*:\s*((?:\d{1,3}\.){3}\d{1,3})(?=$|[\s|,;)])/i
+    : /(?:^|[\s|])(?:ip p[uú]blico|public ip)\s*:\s*((?:\d{1,3}\.){3}\d{1,3})(?=$|[\s|,;)])/i;
+  const ip = labels.exec(line)?.[1];
+  return ip && isValidIp(ip) ? ip : "";
+}
+
+function getGmudTargetIps(line) {
+  const privateIp = getLabeledGmudIp(line, "private");
+  return privateIp ? [privateIp] : findIps(line);
+}
+
 const HOSTNAME_WORD_DENYLIST = new Set([
   "senhores", "senhoras", "boa", "bom", "noite", "dia", "tarde", "cliente", "gmud",
   "executor", "status", "enviada", "evidencia", "observacao", "observacoes", "renan",
@@ -1818,7 +1830,8 @@ function getDeclaredGmudVm(line) {
   if (!/[a-z]/i.test(hostname) || HOSTNAME_WORD_DENYLIST.has(shortName) ||
       /^(?:backup|snapshot|contato|hostname|servidor|host|endereco|deploy|acesso|ip|ipv4|gmud\d*|rfc\d*|kb\d+)$/i.test(shortName)) return null;
   const values = fields[2];
-  const ip = values.match(/^\s*(?:[|,;:=(\/-]\s*)?(?:ip(?:v4)?\s*:\s*)?[\x60*(]*((?:\d{1,3}\.){3}\d{1,3})(?=$|[\s|,;)\x60*])/i)?.[1]
+  const ip = getLabeledGmudIp(values, "private")
+    || values.match(/^\s*(?:[|,;:=(\/-]\s*)?(?:ip(?:v4)?\s*:\s*)?[\x60*(]*((?:\d{1,3}\.){3}\d{1,3})(?=$|[\s|,;)\x60*])/i)?.[1]
     || (/^\s*[|(]\s*cliente\s*:/i.test(values)
       ? values.match(/\|\s*ip(?:v4)?\s*:\s*((?:\d{1,3}\.){3}\d{1,3})(?=$|[\s|,;)])/i)?.[1] : "");
   return ip && isValidIp(ip) ? { hostname, ip } : null;
@@ -1900,6 +1913,9 @@ function getOsLabelFromText(text) {
   const osField = value.match(/(?:^|[\s|;(])(?:SO|OS)\s*:\s*([^|,;)]+)/i)?.[1]?.trim() || value.trim();
   if (/^(?:win|windows(?:\s+server)?)$/i.test(osField) ||
       /\b(?:\d{1,3}\.){3}\d{1,3}\s*(?:[|,;]\s*)?(?:win|windows(?:\s+server)?)\s*(?:[|,;)]|$)/i.test(value)) return "Windows";
+  const hostname = getDeclaredGmudVm(value)?.hostname.split(".")[0].toLowerCase() || "";
+  const namedFamilies = new Set(hostname.split(/[-_]/).filter(part => part === "windows" || part === "linux"));
+  if (namedFamilies.size === 1) return namedFamilies.has("windows") ? "Windows" : "Linux";
 
   return "";
 }
@@ -2227,7 +2243,7 @@ function processInput() {
 
   lines.forEach(line => {
     const host = findHostname(line);
-    const lineIps = findIps(line);
+    const lineIps = getGmudTargetIps(line);
     if (host) rawHostnames.push(host);
     rawIps.push(...lineIps);
     rawEntries.push(createOsEntry(host, lineIps, line));
@@ -2271,7 +2287,9 @@ function processInput() {
 
     lines.forEach(line => {
       const lineHost = findHostname(line);
-      const lineIps = findIps(line);
+      const lineIps = getGmudTargetIps(line);
+      const privateIp = getLabeledGmudIp(line, "private");
+      const publicIp = privateIp ? getLabeledGmudIp(line, "public") : "";
       
       const hostKey = lineHost ? lineHost.toLowerCase().split(".")[0] : "";
       let matchedServer = null;
@@ -2282,9 +2300,11 @@ function processInput() {
       if (lineIps.length > 0) {
         const ipMatches = [...new Set(lineIps.flatMap(ip => cmdbIpMap[ip] || []))];
         const exactMatches = ipMatches.filter(server => hostMatches.includes(server));
+        const sameHostPublic = !ipMatches.length && publicIp
+          ? (cmdbIpMap[publicIp] || []).filter(server => hostMatches.includes(server)) : [];
         const hostnameOnly = !ipMatches.length && hostMatches.every(server => !isValidIp(String(server.IP || "").trim()))
           ? hostMatches : [];
-        const candidates = lineHost ? (exactMatches.length ? exactMatches : hostnameOnly) : ipMatches;
+        const candidates = lineHost ? (exactMatches.length ? exactMatches : sameHostPublic.length ? sameHostPublic : hostnameOnly) : ipMatches;
         matchedServer = selectPreferredCmdbRecord(includePoweredOnCmdbAliases(candidates, cmdbIpMap));
         cmdbConflict = !matchedServer && Boolean(hostMatches.length || ipMatches.length);
       } else {
@@ -2300,7 +2320,7 @@ function processInput() {
             isRegistered: true,
             serverInfo: matchedServer,
             displayName: matchedServer.HostName || lineHost || matchedServer.IP,
-            ip: matchedServer.IP || (lineIps.length > 0 ? lineIps[0] : ""),
+            ip: privateIp || matchedServer.IP || lineIps[0] || "",
             sourceLine: line,
             lineOs: getOsLabelFromText(line)
           });
@@ -2361,7 +2381,8 @@ function processInput() {
         const conflictingInputOs = familyConflict ? srv.lineOs : inputOs;
         const osConflict = conflictingInputOs && cmdbOs && conflictingInputOs !== cmdbOs
           ? `SO informado na GMUD: ${conflictingInputOs}; CMDB: ${cmdbOs}. Validar cadastro.` : "";
-        const effectiveIp = isValidIp(String(info.IP || "").trim()) ? info.IP.trim() : srv.ip;
+        const effectiveIp = getLabeledGmudIp(srv.sourceLine, "private") ||
+          (isValidIp(String(info.IP || "").trim()) ? info.IP.trim() : srv.ip);
         const ipInfo = effectiveIp ? ` | IP: ${effectiveIp}` : "";
         const details = `Cliente: ${info.Customer || "N/A"}${ipInfo} | OS: ${effectiveOs || "N/A"}`;
         
@@ -2535,7 +2556,7 @@ function buildScopeTableRows(data, monitoredAlerts) {
   } else {
     data.lines.forEach(line => {
       const name = findHostname(line);
-      const ips = findIps(line);
+      const ips = getGmudTargetIps(line);
       if (!name && ips.length === 0) return;
       const os = getOsLabelFromText(line);
       const clientMatch = String(line).match(/Cliente:\s*([^|]+)/i);
@@ -4642,10 +4663,28 @@ function downloadSchedulingScript() {
 function extractGmudServerLines(raw) {
   const serverLines = [];
   const lines = String(raw || "").split(/\r?\n/);
+  let privateIpColumn = -1;
   for (let index = 0; index < lines.length; index++) {
-    const trimmed = lines[index].trim();
+    const trimmed = lines[index].trim().replace(/\\$/, "").trimEnd();
     if (!trimmed || /^(De:|Para:|Cc:|Assunto:|Data:|From:|To:|Subject:|Date:)/i.test(trimmed)) continue;
-    if (getDeclaredGmudVm(trimmed)) { serverLines.push(trimmed); continue; }
+    const header = normalizeOsDetectionText(trimmed).replace(/\s+/g, " ");
+    if (/^\s*\|?\s*(?:computer name|hostname|host)\b/.test(header)) {
+      const privateColumn = header.search(/\b(?:ip privado|private ip)\b/);
+      const publicColumn = header.search(/\b(?:ip publico|public ip)\b/);
+      privateIpColumn = privateColumn >= 0 && publicColumn >= 0 ? Number(privateColumn > publicColumn) : -1;
+      if (privateIpColumn >= 0) continue;
+    }
+    const declared = getDeclaredGmudVm(trimmed);
+    if (declared) {
+      const addresses = privateIpColumn >= 0 ? findIps(trimmed) : [];
+      if (addresses.length === 2) {
+        const os = getOsLabelFromText(trimmed);
+        const pair = `${declared.hostname} | IP PRIVADO: ${addresses[privateIpColumn]} | IP PÚBLICO: ${addresses[1 - privateIpColumn]}`;
+        serverLines.push(os ? `${pair} | SO: ${os}` : pair);
+      } else serverLines.push(trimmed);
+      continue;
+    }
+    if (!/^\|?[\s:-]+(?:\|[\s:-]+)*\|?$/.test(trimmed)) privateIpColumn = -1;
     let ipIndex = index + 1;
     while (ipIndex < lines.length && ipIndex <= index + 2 && !lines[ipIndex].trim()) ipIndex++;
     const next = lines[ipIndex]?.trim() || "";

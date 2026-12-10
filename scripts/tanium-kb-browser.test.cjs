@@ -685,6 +685,42 @@ test("parsed GMUD hostname/IP pairs flow into deploy outputs only without CMDB i
   assert.doesNotMatch(b.element("closureEmailText").innerHTML, /VM-WRONG01|VM-OTHER01|VM-DISAGREE01/);
 });
 
+test("GMUD private/public columns keep Windows hostnames and use only the private deploy addresses", () => {
+  const b = browser(true);
+  b.element("onlyPoweredOn").checked = true;
+  b.element("gmudEmailRaw").value = [
+    "CLIENTE QA | ATUALIZAÇÕES DE SEGURANÇA | GMUD 90001",
+    "Qui, 10/12/2026, 23:00 a Sex, 11/12/2026, 01:00",
+    "LISTAGEM DE SERVER:",
+    "HOSTNAME\u2002\u2002IP PRIVADO\u2002\u2002IP PÚBLICO",
+    "cliente-us-windows-infra-hml-2\u2002\u2002192.0.2.2\u2002198.51.100.2",
+    "cliente-us-windows-infra-hml-1\u2002\u2002192.0.2.3\u2002198.51.100.3"
+  ].join("\n");
+  b.read("parseGmudEmail();");
+  assert.equal(b.element("schedTime").value, "23:00");
+  for (const host of ["cliente-us-windows-infra-hml-2","cliente-us-windows-infra-hml-1"]) {
+    assert(b.element("windowsHostnameRegex").value.includes(host));
+  }
+  assert.equal(b.element("windowsIpRegex").value, b.element("ipRegex").value);
+  assert.match(b.element("windowsIpRegex").value, /192\.0\.2\.2.*192\.0\.2\.3/);
+  assert.doesNotMatch(b.element("windowsIpRegex").value, /198\.51\.100/);
+  assert(b.read('processInput().manualEntries.every(vm=>vm.os === "Windows")'));
+
+  // Some CMDBs have the public address on the same hostname. Keep the requested private address.
+  b.read(`isCmdbLoaded=true;cmdbDatabase=[
+    {HostName:"cliente-us-windows-infra-hml-2",IP:"198.51.100.2",Status:"Ligada",SO:"Windows Server 2022"},
+    {HostName:"cliente-us-windows-infra-hml-1",IP:"192.0.2.3",Status:"Desligada",SO:"Windows Server 2022"}
+  ];generate();`);
+  assert.equal(b.read("processInput().activeVMs.length"), 1);
+  assert.equal(b.read("processInput().offlineVMs.length"), 1);
+  assert.equal(b.element("windowsMachineCount").innerText, 1);
+  assert.match(b.element("windowsIpRegex").value, /192\.0\.2\.2/);
+  assert.doesNotMatch(b.element("windowsIpRegex").value, /192\.0\.2\.3|198\.51\.100/);
+  b.read(`cmdbDatabase.push({HostName:"VM-OUTRA01",IP:"192.0.2.2",Status:"Ligada"});generate();`);
+  assert.equal(b.element("windowsIpRegex").value,"");
+  assert.match(b.element("gmudReviewItems").innerHTML,/hostname\/IP divergente/);
+});
+
 test("standalone hosts inherit only an unambiguous peer family, never its OS version or power status", () => {
   const b=browser(true);
   b.element("onlyPoweredOn").checked=true;
