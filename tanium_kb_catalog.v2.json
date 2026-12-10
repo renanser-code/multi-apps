@@ -2,7 +2,7 @@
   "schemaVersion": 2,
   "documentId": "2026-Dec",
   "documentTitle": "Windows Server Monthly Security Cumulative Updates",
-  "generatedAt": "2026-12-10T18:48:35.738Z",
+  "generatedAt": "2026-12-10T20:10:46.102Z",
   "sourceUrl": "https://learn.microsoft.com/en-us/windows/release-health/windows-server-release-info",
   "catalog": {
     "10": {
@@ -56,9 +56,9 @@
   },
   "sync": {
     "status": "success",
-    "lastAttemptAt": "2026-12-10T18:48:35.738Z",
-    "lastSuccessfulAt": "2026-12-10T18:48:35.738Z",
-    "lastCompleteSuccessAt": "2026-12-10T18:48:35.738Z",
+    "lastAttemptAt": "2026-12-10T20:10:46.102Z",
+    "lastSuccessfulAt": "2026-12-10T20:10:46.102Z",
+    "lastCompleteSuccessAt": "2026-12-10T20:10:46.102Z",
     "checks": [
       {
         "source": "Microsoft release history",
@@ -120,31 +120,41 @@
       "kb": "KB5143581",
       "osVersion": "2016",
       "architecture": "x64",
-      "kind": "security",
+      "kind": "oob",
       "releaseDate": "2026-12-10",
-      "build": "",
-      "sourceUrl": "https://www.catalog.update.microsoft.com/Search.aspx?q=KB5143581",
-      "name": "Windows Server 2016 Cumulative Update (2026-12-10)"
+      "build": "14393.9784",
+      "sourceUrl": "https://support.microsoft.com/help/5143581",
+      "name": "Windows Server 2016 Cumulative Update Out-of-Band (2026-12-10)"
     },
     {
       "kb": "KB5143582",
       "osVersion": "2019",
       "architecture": "x64",
-      "kind": "security",
+      "kind": "oob",
       "releaseDate": "2026-12-10",
-      "build": "",
-      "sourceUrl": "https://www.catalog.update.microsoft.com/Search.aspx?q=KB5143582",
-      "name": "Windows Server 2019 Cumulative Update (2026-12-10)"
+      "build": "17763.9625",
+      "sourceUrl": "https://support.microsoft.com/help/5143582",
+      "name": "Windows Server 2019 Cumulative Update Out-of-Band (2026-12-10)"
     },
     {
       "kb": "KB5143584",
       "osVersion": "2022",
       "architecture": "x64",
-      "kind": "security",
+      "kind": "oob",
       "releaseDate": "2026-12-10",
-      "build": "",
-      "sourceUrl": "https://www.catalog.update.microsoft.com/Search.aspx?q=KB5143584",
-      "name": "Windows Server 2022 Cumulative Update (2026-12-10)"
+      "build": "20348.6019",
+      "sourceUrl": "https://support.microsoft.com/help/5143584",
+      "name": "Windows Server 2022 Cumulative Update Out-of-Band (2026-12-10)"
+    },
+    {
+      "kb": "KB5143580",
+      "osVersion": "2025",
+      "architecture": "x64",
+      "kind": "oob",
+      "releaseDate": "2026-12-10",
+      "build": "26100.34034",
+      "sourceUrl": "https://support.microsoft.com/help/5143580",
+      "name": "Windows Server 2025 Cumulative Update Out-of-Band (2026-12-10)"
     },
     {
       "kb": "KB5134635",
