@@ -7,6 +7,19 @@ const engine = require("./tanium-kb-sync.cjs");
 const html = fs.readFileSync(require("node:path").join(__dirname, "../gerador_tanium_hostnames_ips_v3.html"), "utf8");
 const now = new Date("2026-11-12T19:00:00Z");
 
+test("Gerador and Criador share the OOB synchronization and display logic", () => {
+  const creator = fs.readFileSync(require("node:path").join(__dirname, "../claranet_validador_evidencias_gmud_piloto_pd.html"), "utf8");
+  const normalize = source => source.replace(/\r\n/g, "\n");
+  const shared = [/^\/\/ BEGIN SHARED TANIUM KB SYNC[\s\S]*?^\/\/ END SHARED TANIUM KB SYNC/m,
+    ...["synchronizeKbCatalog", "renderCurrentOobKbs", "renderServerKbLookup", "suggestKBs"]
+      .map(name => new RegExp(`^(?:async )?function ${name}\\([\\s\\S]*?^\\}`, "m"))];
+  for (const block of shared) {
+    const expected = normalize(html).match(block)?.[0];
+    assert(expected, String(block));
+    assert.equal(normalize(creator).match(block)?.[0], expected, String(block));
+  }
+});
+
 function snapshot(fresh = true, newer = false) {
   const date = newer ? "2026-11-10" : "2026-10-13";
   return { schemaVersion: 2, documentId: newer ? "2026-Nov" : "2026-Oct",
