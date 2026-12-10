@@ -1866,9 +1866,21 @@ function isLikelyHostnameToken(token) {
   return false;
 }
 
+function getDeclaredGmudVm(line) {
+  const pair = line.trim().match(/^(?:[-*•]\s+)?(?:\|\s*)?(?:host(?:name)?\s*:\s*)?[\x60*]*([a-z0-9][a-z0-9._-]{0,252})[\x60*]*(?:\s*[|,;]\s*|\s+)(?:ip(?:v4)?\s*:\s*)?[\x60*(]*((?:\d{1,3}\.){3}\d{1,3})(?=$|[\s|,;)\x60*])/i);
+  if (!pair || !isValidIp(pair[2])) return null;
+  const hostname = normalizeHostnameToken(pair[1]);
+  const shortName = hostname.split(".")[0].toLowerCase();
+  if (!/[a-z]/i.test(hostname) || HOSTNAME_WORD_DENYLIST.has(shortName) ||
+      /^(?:backup|snapshot|contato|hostname|servidor|host|endereco|deploy|acesso|ip|ipv4|gmud\d*|rfc\d*|kb\d+)$/i.test(shortName)) return null;
+  return { hostname, ip: pair[2] };
+}
+
 function findHostname(line) {
   const tokens = line.trim().split(/\s+/);
   const beforeDot = document.getElementById("beforeDot").checked;
+  const declared = getDeclaredGmudVm(line);
+  if (declared) return beforeDot ? declared.hostname.split(".")[0] : declared.hostname;
 
   for (let token of tokens) {
     token = normalizeHostnameToken(token);
@@ -2310,17 +2322,23 @@ function processInput() {
       const lineHost = findHostname(line);
       const lineIps = findIps(line);
       
-      let hostKey = lineHost ? lineHost.toLowerCase().split(".")[0] : "";
+      const hostKey = lineHost ? lineHost.toLowerCase().split(".")[0] : "";
       let matchedServer = null;
+      let cmdbConflict = false;
 
-      // Hostnames can repeat across customers; an explicit IP must agree.
+      // Never credit one VM with the CMDB status of a different hostname at its IP.
       const hostMatches = cmdbHostMap[hostKey] || [];
       if (lineIps.length > 0) {
         const ipMatches = [...new Set(lineIps.flatMap(ip => cmdbIpMap[ip] || []))];
         const exactMatches = ipMatches.filter(server => hostMatches.includes(server));
-        matchedServer = selectPreferredCmdbRecord(includePoweredOnCmdbAliases(exactMatches.length ? exactMatches : ipMatches, cmdbIpMap));
+        const hostnameOnly = !ipMatches.length && hostMatches.every(server => !isValidIp(String(server.IP || "").trim()))
+          ? hostMatches : [];
+        const candidates = lineHost ? (exactMatches.length ? exactMatches : hostnameOnly) : ipMatches;
+        matchedServer = selectPreferredCmdbRecord(includePoweredOnCmdbAliases(candidates, cmdbIpMap));
+        cmdbConflict = !matchedServer && Boolean(hostMatches.length || ipMatches.length);
       } else {
         matchedServer = selectPreferredCmdbRecord(includePoweredOnCmdbAliases(hostMatches, cmdbIpMap));
+        cmdbConflict = !matchedServer && hostMatches.length > 0;
       }
 
       if (matchedServer) {
@@ -2344,6 +2362,7 @@ function processInput() {
             processedUnregisteredNames.add(lookupKey);
             detectedServers.push({
               isRegistered: false,
+              cmdbConflict,
               displayName: nameOrIp,
               ip: lineIps.length > 0 ? lineIps[0] : "",
               sourceLine: line,
@@ -2391,7 +2410,8 @@ function processInput() {
         const conflictingInputOs = familyConflict ? srv.lineOs : inputOs;
         const osConflict = conflictingInputOs && cmdbOs && conflictingInputOs !== cmdbOs
           ? `SO informado na GMUD: ${conflictingInputOs}; CMDB: ${cmdbOs}. Validar cadastro.` : "";
-        const ipInfo = info.IP ? ` | IP: ${info.IP}` : "";
+        const effectiveIp = isValidIp(String(info.IP || "").trim()) ? info.IP.trim() : srv.ip;
+        const ipInfo = effectiveIp ? ` | IP: ${effectiveIp}` : "";
         const details = `Cliente: ${info.Customer || "N/A"}${ipInfo} | OS: ${effectiveOs || "N/A"}`;
         
         let badgeClass = "status-desconhecido";
@@ -2399,10 +2419,10 @@ function processInput() {
         if (status.toLowerCase() === "ligada") {
           badgeClass = "status-ligada";
           if (info.HostName) filteredHostnames.push(info.HostName.split(".")[0]);
-          if (info.IP) filteredIps.push(info.IP);
+          if (effectiveIp) filteredIps.push(effectiveIp);
           scopedEntries.push(createOsEntry(
             info.HostName ? info.HostName.split(".")[0] : srv.displayName,
-            info.IP ? [info.IP] : [],
+            effectiveIp ? [effectiveIp] : [],
             effectiveOs
           ));
           activeVMs.push({ name: srv.displayName, info: details, osConflict });
@@ -2438,10 +2458,17 @@ function processInput() {
         </div>`;
         if (osConflict) listHtml += `<div class="small">${escapeHtml(srv.displayName)}: ${escapeHtml(osConflict)}</div>`;
         }
-        if (!onlyPoweredOn || status === "Ligada") copyLines.push(`${srv.displayName} | Cliente: ${info.Customer || "N/A"} | IP: ${info.IP || "N/A"} | OS: ${effectiveOs || "N/A"} | Status: ${status}`);
+        if (!onlyPoweredOn || status === "Ligada") copyLines.push(`${srv.displayName} | Cliente: ${info.Customer || "N/A"} | IP: ${effectiveIp || "N/A"} | OS: ${effectiveOs || "N/A"} | Status: ${status}`);
       } else {
+        if (srv.cmdbConflict) {
+          const reason = "Hostname e IP divergentes ou cadastro ambíguo no CMDB; fora do padrão até revisão.";
+          const info = [srv.ip && `IP: ${srv.ip}`, srv.lineOs && `OS: ${srv.lineOs}`].filter(Boolean).join(" | ");
+          unknownVMs.push({ name: srv.displayName, info, reason, cmdbConflict: true });
+          return;
+        }
         const details = "Não encontrado no CMDB";
-        unknownVMs.push({ name: srv.displayName, info: details, reason: "Não cadastrado no CMDB", unmatched: true, inputIp: srv.ip, inputOs: srv.lineOs });
+        const info = [srv.ip && `IP: ${srv.ip}`, srv.lineOs && `OS: ${srv.lineOs}`].filter(Boolean).join(" | ");
+        unknownVMs.push({ name: srv.displayName, info, reason: "Não cadastrado no CMDB", unmatched: true, inputIp: srv.ip, inputOs: srv.lineOs });
         
         // A missing CMDB record must not discard an explicitly requested target.
         if (isValidIp(srv.displayName)) {
@@ -2553,7 +2580,7 @@ function buildScopeTableRows(data, monitoredAlerts) {
     });
     data.activeVMs.forEach(vm => fromVm(vm, "Ligada"));
     data.offlineVMs.forEach(vm => fromVm(vm, "Desligada", ["Fora do escopo"]));
-    data.unknownVMs.forEach(vm => fromVm(vm, "Não localizado", [vm.reason || "Validar CMDB"]));
+    data.unknownVMs.forEach(vm => fromVm(vm, vm.cmdbConflict ? "Divergência no CMDB" : "Não confirmado", [vm.reason || "Validar CMDB"]));
   } else {
     data.lines.forEach(line => {
       const name = findHostname(line);
@@ -2646,6 +2673,8 @@ function buildGmudReview(data, suggestedKbs, unsupportedNotices, monitoredAlerts
   if (rawHosts.length === 0 && rawIps.length === 0) add("critical", "Nenhum hostname ou IP válido foi identificado na entrada.");
   if (data.isCmdbApplied) {
     if (data.unknownVMs.length > 0) add("critical", `${data.unknownVMs.length} VM(s) não encontrada(s) ou sem status válido na CMDB.`);
+    const identityConflicts = data.unknownVMs.filter(vm => vm.cmdbConflict).length;
+    if (identityConflicts) add("critical", `${identityConflicts} VM(s) com hostname/IP divergente ou cadastro ambíguo. Fora do padrão até revisão.`);
     const inferredNames = new Set((data.inferredOsFamilies || []).map(entry => getVmHostname(entry.name).toLowerCase()));
     const unclassified = data.unknownVMs.filter(vm => vm.unmatched && !getOsFamily(vm.inputOs) && !inferredNames.has(getVmHostname(vm.name).toLowerCase()));
     if (unclassified.length) add("warning", `${unclassified.length} VM(s) sem SO informado: incluídas na lista geral do Tanium, com classificação Windows/Linux pendente.`);
@@ -5060,9 +5089,18 @@ function downloadSchedulingScript() {
 // Smart GMUD email parser
 function extractGmudServerLines(raw) {
   const serverLines = [];
-  for (const line of String(raw || "").split(/\r?\n/)) {
-    const trimmed = line.trim();
+  const lines = String(raw || "").split(/\r?\n/);
+  for (let index = 0; index < lines.length; index++) {
+    const trimmed = lines[index].trim();
     if (!trimmed || /^(De:|Para:|Cc:|Assunto:|Data:|From:|To:|Subject:|Date:)/i.test(trimmed)) continue;
+    if (getDeclaredGmudVm(trimmed)) { serverLines.push(trimmed); continue; }
+    const next = lines[index + 1]?.trim() || "";
+    const named = /^(?:hostname|host)\s*:\s*([a-z][a-z0-9._-]+)$/i.exec(trimmed)?.[1];
+    const standalone = !/\s/.test(trimmed) && isLikelyHostnameToken(trimmed);
+    if ((named || standalone) && /^(?:ip(?:v4)?\s*:\s*)?(?:\d{1,3}\.){3}\d{1,3}$/i.test(next)) {
+      const joined = `${named || trimmed} ${next}`;
+      if (getDeclaredGmudVm(joined)) { serverLines.push(joined); index++; continue; }
+    }
     if (/https?:\/\//i.test(trimmed) || /\d{2}\/\d{2}\/\d{4}/.test(trimmed)) continue;
     const tokens = trimmed.split(/\s+/);
     const standaloneHost = tokens.length === 1 && isLikelyHostnameToken(tokens[0]);
