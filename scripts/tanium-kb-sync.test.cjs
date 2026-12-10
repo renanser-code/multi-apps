@@ -198,6 +198,19 @@ test("a known emergency is excluded even if another source calls it a security u
   assert.equal(sync.selectLatest([monthly, mislabeled, emergency], {}, now)["2022"].kb, monthly.kb);
 });
 
+test("the OOB panel uses only a current, validated corrective per version", () => {
+  const monthly = { ...item("2022", "KB6100001", "2026-11-10"), build: "20348.9000" };
+  const older = { ...item("2022", "KB6100002", "2026-11-09", "oob"), build: "20348.8999" };
+  const lowerBuild = { ...item("2022", "KB6100003", "2026-11-12", "oob"), build: "20348.9000" };
+  const newOob = { ...item("2022", "KB6100004", "2026-11-11", "oob"), build: "20348.9002" };
+  const latest = { ...newOob, kb: "KB6100005", build: "20348.9003" };
+  const wrongBuild = { ...latest, kb: "KB6100006", build: "26100.9999" };
+  const snapshot = { catalog: { "2022": monthly }, history: [latest, wrongBuild, newOob, lowerBuild, older] };
+  assert.equal(sync.selectCurrentOob(snapshot, now)["2022"].kb, latest.kb);
+  const superseding = { ...monthly, kb: "KB6100007", releaseDate: "2026-12-08", build: "20348.9100" };
+  assert.deepEqual(sync.selectCurrentOob({ ...snapshot, catalog: { "2022": superseding } }, new Date("2026-12-08")), {});
+});
+
 test("off-cycle MSRC and Catalog records do not pass without monthly release history", () => {
   const monthly = item("2022", "KB6000001", "2026-11-10");
   const ambiguous = { ...item("2022", "KB6000002", "2026-11-12"), build: "20348.9005" };

@@ -210,16 +210,42 @@
     return snapshot;
   }
 
+  function mergeHistory(items, now) {
+    const history = new Map();
+    const oldest = `${monthLabel(now, -2)}-01`;
+    for (const item of items) {
+      if (!validRecord(item, now) || item.releaseDate < oldest) continue;
+      const key = recordKey(item);
+      const known = history.get(key);
+      if (!known || (isOutOfBand(item) && !isOutOfBand(known)) ||
+          (isOutOfBand(item) === isOutOfBand(known) && (!known.build || item.build))) history.set(key, item);
+    }
+    return [...history.values()].sort((a, b) => b.releaseDate.localeCompare(a.releaseDate));
+  }
+
+  function selectCurrentOob(snapshot, now = new Date()) {
+    const result = {};
+    for (const item of array(snapshot?.history)) {
+      if (!isOutOfBand(item) || !validRecord(item, now)) continue;
+      const baseline = snapshot.catalog?.[item.osVersion];
+      if (!baseline || item.kb === baseline.kb || item.releaseDate < baseline.releaseDate ||
+          (item.build && baseline.build && compareBuild(item.build, baseline.build) <= 0)) continue;
+      const current = result[item.osVersion];
+      const comparison = current && (item.build && current.build ? compareBuild(item.build, current.build) : 0);
+      if (!current || comparison > 0 || (!comparison && item.releaseDate > current.releaseDate)) result[item.osVersion] = item;
+    }
+    return result;
+  }
+
   function monthlySnapshot(snapshot, previous = {}, now = new Date()) {
     validateSnapshot(snapshot, now);
-    const latest = selectLatest([
-      ...Object.values(snapshot.catalog), ...array(snapshot.history), ...array(previous.history)
-    ], previous.catalog, now);
+    const items = [...array(previous.history), ...array(snapshot.history), ...Object.values(snapshot.catalog)];
+    const latest = selectLatest(items, previous.catalog, now);
     for (const version of Object.keys(SERVERS)) {
       if (!latest[version]) throw new Error(`Nenhum KB mensal validado para Server ${version}`);
     }
     const dates = Object.values(latest).map(item => item.releaseDate).sort();
-    return { ...snapshot, catalog: { ...snapshot.catalog, ...latest }, documentId: monthId(new Date(`${dates.at(-1)}T12:00:00Z`)),
+    return { ...snapshot, catalog: { ...snapshot.catalog, ...latest }, history: mergeHistory(items, now), documentId: monthId(new Date(`${dates.at(-1)}T12:00:00Z`)),
       documentTitle: "Windows Server Monthly Security Cumulative Updates" };
   }
 
@@ -319,17 +345,12 @@
     }
     const successful = covered.size === 4;
     const dates = Object.values(catalog).map(item => item.releaseDate).sort();
-    const history = new Map();
-    for (const item of [...array(previous.history), ...candidates].filter(item => validRecord(item, now))) {
-      const key = recordKey(item);
-      if (!isOutOfBand(history.get(key)) || isOutOfBand(item)) history.set(key, item);
-    }
     return { schemaVersion: 2, documentId: monthId(new Date(`${dates.at(-1)}T12:00:00Z`)), documentTitle: "Windows Server Monthly Security Cumulative Updates", generatedAt: now.toISOString(),
       sourceUrl: HISTORY, catalog,
       sync: { status: successful ? (errors.length ? "degraded" : "success") : "error", lastAttemptAt: now.toISOString(), lastSuccessfulAt: successful ? now.toISOString() : previous.sync?.lastSuccessfulAt || null,
         lastCompleteSuccessAt: successful && !errors.length ? now.toISOString() : previous.sync?.lastCompleteSuccessAt || null, checks, errors },
-      history: [...history.values()].filter(item => item.releaseDate >= `${monthLabel(now, -2)}-01`).sort((a, b) => b.releaseDate.localeCompare(a.releaseDate)) };
+      history: mergeHistory([...array(previous.history), ...candidates], now) };
   }
 
-  return { SERVERS, MSRC, HISTORY, isoDate, monthId, patchTuesday, osVersion, validRecord, record, isOutOfBand, parseMsrc, parseHistory, parseCatalog, selectLatest, validateSnapshot, monthlySnapshot, legacySnapshot, freshness, request, synchronize };
+  return { SERVERS, MSRC, HISTORY, isoDate, monthId, patchTuesday, osVersion, validRecord, record, isOutOfBand, parseMsrc, parseHistory, parseCatalog, selectLatest, selectCurrentOob, validateSnapshot, monthlySnapshot, legacySnapshot, freshness, request, synchronize };
 });

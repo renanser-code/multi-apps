@@ -17,6 +17,11 @@ Server 2022 utiliza o produto 21H2 no Catalog; Server 2025 utiliza 24H2.
 Previews, .NET, hotpatch, dynamic updates e servicing stacks nao sao recomendados.
 A maior build conhecida e preferida; sem build, utiliza-se a data de publicacao.
 Duplicatas sao consolidadas e revisoes de metadados nao constituem novo patch.
+O Gerador mostra o OOB mais recente ainda aplicavel a cada versao em uma lista
+separada na pesquisa e no painel de KBs do escopo. O OOB nao substitui
+automaticamente a referencia mensal usada nos e-mails e no PDF da GMUD.
+Quando o cumulativo mensal alcanca ou supera a data/build do corretivo,
+o OOB anterior deixa de aparecer entre os KBs atuais.
 
 ## Operacao
 

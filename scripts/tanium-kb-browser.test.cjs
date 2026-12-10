@@ -1080,7 +1080,7 @@ test("each new catalog snapshot replaces previous KBs in suggestions, lookup, em
   }
 });
 
-test("an old cached emergency is replaced by the monthly KB in every generator output", () => {
+test("an emergency cached as the default KB moves to a separate panel and stays out of communications", () => {
   const b = browser(true);
   b.element("input").value = "SV-KB-2022 Windows Server 2022";
   b.element("serverKbLookupInput").value = "2022";
@@ -1092,13 +1092,50 @@ test("an old cached emergency is replaced by the monthly KB in every generator o
   cached.catalog["2022"] = engine.record("2022", "KB6000010", "2026-11-11", "oob", monthly.sourceUrl, "20348.9999");
   b.context.cached = cached;
   b.read('applyKbSnapshot(cached, "Cache")');
-  const outputs = ["kbSuggestions", "serverKbLookupResult", "emailText", "closureEmailText"].map(id => b.element(id).innerHTML);
+  const outputs = ["emailText", "closureEmailText"].map(id => b.element(id).innerHTML);
   outputs.push(b.read("buildClosureReportHtml()"));
   for (const output of outputs) {
     assert(output.includes(monthly.kb));
     assert(!output.includes("KB6000010"));
   }
+  for (const id of ["kbSuggestions", "serverKbLookupResult"]) {
+    const markup = b.element(id).innerHTML;
+    assert(markup.includes(monthly.kb));
+    assert(markup.includes("KB6000010"));
+    assert(markup.includes("Atualizações extraordinárias (OOB)"));
+  }
   assert.equal(JSON.parse(b.stored.get("tanium-kb-catalog-v2")).catalog["2022"].kb, monthly.kb);
+});
+
+test("official OOB history refreshes the lookup and scope with copy and download, without changing communications", async () => {
+  const time = new Date("2026-12-10T21:00:00Z");
+  const b = browser(true, time);
+  const versions = Object.keys(engine.SERVERS);
+  b.element("input").value = versions.map(version => `SV-QA-${version} WIN/${version}`).join("\n");
+  const feed = snapshot();
+  feed.sync.lastSuccessfulAt = time.toISOString();
+  feed.catalog = Object.fromEntries(versions.map((v, i) => [v,
+    engine.record(v, `KB610000${i + 1}`, "2026-12-08", "security", engine.HISTORY, `${engine.SERVERS[v]}.100`)]));
+  feed.history = versions.map((v, i) => engine.record(v, `KB620000${i + 1}`, "2026-12-10", "oob", engine.HISTORY, `${engine.SERVERS[v]}.101`));
+  b.context.TaniumKbSync.request = async () => feed;
+  await b.load();
+
+  for (const [i, version] of versions.entries()) {
+    b.element("serverKbLookupInput").value = version;
+    b.read("renderServerKbLookup()");
+    const kb = feed.history[i].kb;
+    const lookup = b.element("serverKbLookupResult").innerHTML;
+    assert(lookup.includes(feed.catalog[version].kb));
+    assert(lookup.includes(`data-kb="${kb}"`));
+    assert(lookup.includes(`Search.aspx?q=${kb}`));
+    assert(b.element("kbSuggestions").innerHTML.includes(kb));
+    for (const output of [b.element("emailText").innerHTML, b.element("closureEmailText").innerHTML, b.read("buildClosureReportHtml()")]) {
+      assert(!output.includes(kb));
+    }
+  }
+  b.element("input").value = "SV-QA-2022 WIN/2022";
+  b.read("generate()");
+  assert(!b.element("kbSuggestions").innerHTML.includes(feed.history[0].kb));
 });
 
 test("new month regenerates opening email, closure email and PDF report using only affected Servers", async () => {
