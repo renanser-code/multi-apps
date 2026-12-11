@@ -2181,11 +2181,9 @@ function renderKbSuggestionItem(item, badgeText, badgeColor) {
   return `<li><strong>${escapeHtml(item.kb)}</strong> - ${escapeHtml(item.name)} ${renderKbCopyButton(item.kb)} ${renderKbDownloadButton(item.kb)} <span class='badge' style='background:${badgeColor}; color:#fff;'>${escapeHtml(badgeText)}</span></li>`;
 }
 
-function renderCurrentOobKbs(versions) {
-  const available = TaniumKbSync.selectCurrentOob(kbSyncSnapshot);
-  const items = [...versions].map(version => available[version]).filter(Boolean);
-  if (!items.length) return "";
-  return `<div style="margin-top:8px"><strong>Atualizações extraordinárias (OOB)</strong><ul style="margin:0;padding-left:20px">${items.map(item => renderKbSuggestionItem(item, "Validar para a GMUD", "#475569")).join("")}</ul></div>`;
+function getRecommendedKbItems(version, currentOob = TaniumKbSync.selectCurrentOob(kbSyncSnapshot)) {
+  if (currentOob[version]) return [currentOob[version]];
+  return normalizeKbItems(KB_CATALOG[version]).filter(isDeployableCumulativeKb).slice(0, 1);
 }
 
 function renderServerKbLookup() {
@@ -2206,7 +2204,7 @@ function renderServerKbLookup() {
     return [];
   }
 
-  const items = normalizeKbItems(KB_CATALOG[version]).filter(isDeployableCumulativeKb);
+  const items = getRecommendedKbItems(version);
   if (items.length === 0) {
     result.innerHTML = `<strong>Windows Server ${escapeHtml(version)}:</strong> nenhum KB cumulativo disponível no catálogo atual.`;
     return [];
@@ -2214,7 +2212,7 @@ function renderServerKbLookup() {
 
   const badgeText = getKbCatalogBadge();
   const badgeColor = isApiLoaded ? "#8b5cf6" : "#10b981";
-  result.innerHTML = `<ul>${items.map(item => renderKbSuggestionItem(item, badgeText, badgeColor)).join("")}</ul>` + renderCurrentOobKbs([version]);
+  result.innerHTML = `<ul>${items.map(item => renderKbSuggestionItem(item, badgeText, badgeColor)).join("")}</ul>`;
   return items;
 }
 
@@ -2244,7 +2242,8 @@ function suggestKBs(lines, render = true) {
     suggested.add("2025");
   }
 
-  const items = [...suggested].flatMap(key => normalizeKbItems(KB_CATALOG[key]).filter(isDeployableCumulativeKb));
+  const currentOob = TaniumKbSync.selectCurrentOob(kbSyncSnapshot);
+  const items = [...suggested].flatMap(key => getRecommendedKbItems(key, currentOob));
   if (!render) return items;
   const container = document.getElementById("kbSuggestions");
   if (suggested.size === 0) {
@@ -2272,7 +2271,7 @@ function suggestKBs(lines, render = true) {
     container.innerHTML = "<em>Nenhum KB cumulativo mapeado para os sistemas operacionais detectados.</em>";
     return [];
   }
-  container.innerHTML = html + renderCurrentOobKbs(suggested);
+  container.innerHTML = html;
   return items;
 }
 
@@ -2922,7 +2921,7 @@ function generate() {
   document.getElementById("lineCount").innerText = data.lines.length;
 
   const osDetectionLines = getOsDetectionLines(data);
-  const suggestedKbs = suggestKBs(osDetectionLines).filter(isDeployableCumulativeKb);
+  const suggestedKbs = suggestKBs(osDetectionLines);
   const unsupportedNotices = getUnsupportedWindowsServerNotices(osDetectionLines);
   const monitoredAlerts = getMonitoredVmAlerts(data);
   updateMonitoredVmAlerts(monitoredAlerts);
@@ -4690,7 +4689,7 @@ function buildClosureEmailHtml() {
     html += renderUnsupportedOsEmailAlert(payload.unsupportedNotices);
   }
 
-  html += payload.unconfirmedServers.length ? "<br><strong>Patches cumulativos previstos:</strong><br>" : "<br><strong>Patches cumulativos aplicados:</strong><br>";
+  html += "<br><strong>Patches cumulativos previstos:</strong><br>";
   if (payload.suggestedKbs.length > 0) {
     payload.suggestedKbs.forEach(item => {
       html += `- ${escapeHtml(item.kb)} (${escapeHtml(item.name)})<br>`;
@@ -4893,7 +4892,7 @@ function buildClosureReportHtml() {
 
     ${missingEvidenceHtml}
 
-    <h2>${payload.unconfirmedServers.length || payload.scopeBlocked ? "Atualizações de Segurança Previstas" : "Atualizações de Segurança Aplicadas"}</h2>
+    <h2>Atualizações de Segurança Previstas</h2>
     <ul>${kbHtml}${linuxLine}</ul>
 
     ${unsupportedOsHtml}

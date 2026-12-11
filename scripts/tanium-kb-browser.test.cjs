@@ -11,7 +11,7 @@ test("Gerador and Criador share the OOB synchronization and display logic", () =
   const creator = fs.readFileSync(require("node:path").join(__dirname, "../claranet_validador_evidencias_gmud_piloto_pd.html"), "utf8");
   const normalize = source => source.replace(/\r\n/g, "\n");
   const shared = [/^\/\/ BEGIN SHARED TANIUM KB SYNC[\s\S]*?^\/\/ END SHARED TANIUM KB SYNC/m,
-    ...["synchronizeKbCatalog", "renderCurrentOobKbs", "renderServerKbLookup", "suggestKBs"]
+    ...["synchronizeKbCatalog", "getRecommendedKbItems", "renderServerKbLookup", "suggestKBs"]
       .map(name => new RegExp(`^(?:async )?function ${name}\\([\\s\\S]*?^\\}`, "m"))];
   for (const block of shared) {
     const expected = normalize(html).match(block)?.[0];
@@ -1093,7 +1093,7 @@ test("each new catalog snapshot replaces previous KBs in suggestions, lookup, em
   }
 });
 
-test("an emergency cached as the default KB moves to a separate panel and stays out of communications", () => {
+test("an emergency cached as the default KB remains the only recommendation when confirmed", () => {
   const b = browser(true);
   b.element("input").value = "SV-KB-2022 Windows Server 2022";
   b.element("serverKbLookupInput").value = "2022";
@@ -1108,19 +1108,19 @@ test("an emergency cached as the default KB moves to a separate panel and stays 
   const outputs = ["emailText", "closureEmailText"].map(id => b.element(id).innerHTML);
   outputs.push(b.read("buildClosureReportHtml()"));
   for (const output of outputs) {
-    assert(output.includes(monthly.kb));
-    assert(!output.includes("KB6000010"));
+    assert(!output.includes(monthly.kb));
+    assert(output.includes("KB6000010"));
   }
   for (const id of ["kbSuggestions", "serverKbLookupResult"]) {
     const markup = b.element(id).innerHTML;
-    assert(markup.includes(monthly.kb));
+    assert(!markup.includes(monthly.kb));
     assert(markup.includes("KB6000010"));
-    assert(markup.includes("Atualizações extraordinárias (OOB)"));
+    assert(markup.includes("Out-of-Band"));
   }
   assert.equal(JSON.parse(b.stored.get("tanium-kb-catalog-v2")).catalog["2022"].kb, monthly.kb);
 });
 
-test("official OOB history refreshes the lookup and scope with copy and download, without changing communications", async () => {
+test("official OOB history replaces the monthly recommendation throughout the GMUD", async () => {
   const time = new Date("2026-12-10T21:00:00Z");
   const b = browser(true, time);
   const versions = Object.keys(engine.SERVERS);
@@ -1138,12 +1138,12 @@ test("official OOB history refreshes the lookup and scope with copy and download
     b.read("renderServerKbLookup()");
     const kb = feed.history[i].kb;
     const lookup = b.element("serverKbLookupResult").innerHTML;
-    assert(lookup.includes(feed.catalog[version].kb));
+    assert(!lookup.includes(feed.catalog[version].kb));
     assert(lookup.includes(`data-kb="${kb}"`));
     assert(lookup.includes(`Search.aspx?q=${kb}`));
-    assert(b.element("kbSuggestions").innerHTML.includes(kb));
-    for (const output of [b.element("emailText").innerHTML, b.element("closureEmailText").innerHTML, b.read("buildClosureReportHtml()")]) {
-      assert(!output.includes(kb));
+    for (const output of [b.element("kbSuggestions").innerHTML, b.element("emailText").innerHTML, b.element("closureEmailText").innerHTML, b.read("buildClosureReportHtml()")]) {
+      assert(output.includes(kb));
+      assert(!output.includes(feed.catalog[version].kb));
     }
   }
   b.element("input").value = "SV-QA-2022 WIN/2022";
