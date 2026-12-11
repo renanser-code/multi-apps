@@ -2,7 +2,7 @@
   "schemaVersion": 2,
   "documentId": "2026-Dec",
   "documentTitle": "Windows Server Monthly Security Cumulative Updates",
-  "generatedAt": "2026-12-11T09:39:06.510Z",
+  "generatedAt": "2026-12-11T19:01:43.750Z",
   "sourceUrl": "https://learn.microsoft.com/en-us/windows/release-health/windows-server-release-info",
   "catalog": {
     "10": {
@@ -56,9 +56,9 @@
   },
   "sync": {
     "status": "success",
-    "lastAttemptAt": "2026-12-11T09:39:06.510Z",
-    "lastSuccessfulAt": "2026-12-11T09:39:06.510Z",
-    "lastCompleteSuccessAt": "2026-12-11T09:39:06.510Z",
+    "lastAttemptAt": "2026-12-11T19:01:43.750Z",
+    "lastSuccessfulAt": "2026-12-11T19:01:43.750Z",
+    "lastCompleteSuccessAt": "2026-12-11T19:01:43.750Z",
     "checks": [
       {
         "source": "Microsoft release history",
