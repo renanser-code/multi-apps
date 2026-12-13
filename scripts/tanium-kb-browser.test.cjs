@@ -7,6 +7,26 @@ const engine = require("./tanium-kb-sync.cjs");
 const html = fs.readFileSync(require("node:path").join(__dirname, "../gerador_tanium_hostnames_ips_v3.html"), "utf8");
 const now = new Date("2026-11-12T19:00:00Z");
 
+test("CMDB Excel filters use the first-row headers and keep duplicate IPs distinguishable by status", () => {
+  const xlsx = require("./vendor/sheetjs-0.20.3.min.js");
+  const { parseInventory, filterInventory } = require("./tanium-cmdb-excel.js");
+  const book = xlsx.utils.book_new();
+  xlsx.utils.book_append_sheet(book, xlsx.utils.aoa_to_sheet([
+    ["Status", "Custom Header", "IP", "HostName", "Customer"],
+    ["Ligada", "Produção", "192.0.2.5", "QA-01", "QA"],
+    ["Descontinuada", "Clone", "192.0.2.5", "QA-01-CL", "QA"],
+    ["", "Produção", "", "QA-02", "OTHER"]
+  ]), "Data");
+  const inventory = parseInventory(xlsx.write(book, { type: "buffer", bookType: "xlsx" }), xlsx);
+  assert.deepEqual(inventory.columns.map(column => column.label), ["Status", "Custom Header", "IP", "HostName", "Customer"]);
+  assert.equal(filterInventory(inventory, "*", "2", "192.0.2.5").length, 2);
+  assert.deepEqual(filterInventory(inventory, "ligada", "1", "producao").map(row => row[3]), ["QA-01"]);
+  assert.deepEqual(filterInventory(inventory, "", "1", "producao").map(row => row[3]), ["QA-02"]);
+  const fallback = xlsx.utils.book_new();
+  xlsx.utils.book_append_sheet(fallback, xlsx.utils.aoa_to_sheet([["Status"], ["Ligada"]]), "Inventario");
+  assert.equal(parseInventory(xlsx.write(fallback, { type: "buffer", bookType: "xlsx" }), xlsx).records.length, 1);
+});
+
 test("Gerador and Criador share the OOB synchronization and display logic", () => {
   const creator = fs.readFileSync(require("node:path").join(__dirname, "../claranet_validador_evidencias_gmud_piloto_pd.html"), "utf8");
   const normalize = source => source.replace(/\r\n/g, "\n");
