@@ -698,6 +698,21 @@ test("parsed GMUD hostname/IP pairs flow into deploy outputs only without CMDB i
   assert.doesNotMatch(b.element("closureEmailText").innerHTML, /VM-WRONG01|VM-OTHER01|VM-DISAGREE01/);
 });
 
+test("CMDB lookup trims outer whitespace on names and addresses, but preserves identity differences", () => {
+  const b = browser(true);
+  b.element("onlyPoweredOn").checked = true;
+  b.element("input").value = "  QA-WIN07\u2002\u2002192.0.2.7 WIN/2022  \nQA-APP015 192.0.2.22 WIN/2022";
+  b.context.records = [
+    { HostName: "\tqa-win07\u00a0", IP: " 192.0.2.7\u2002", Customer: "QA", SO: "Windows Server 2022", Status: "Ligada" },
+    { HostName: " QA-PAPP015\u2002", IP: "\t192.0.2.22 ", Customer: "QA", SO: "Windows Server 2022", Status: "Ligada" }
+  ];
+  b.read("isCmdbLoaded = true; cmdbDatabase = records; generate();");
+  assert.equal(b.read("processInput().activeVMs[0].name"), "qa-win07");
+  assert.equal(b.read("processInput().ips.join(',')"), "192.0.2.7");
+  assert.equal(b.read("processInput().unknownVMs[0].cmdbReview.candidate.hostname"), "QA-PAPP015");
+  assert.equal(b.context.records[0].HostName, "\tqa-win07\u00a0");
+});
+
 test("13 GMUD rows stay visible and six same-IP hostname differences require explicit review", () => {
   const b = browser(true);
   const records = Array.from({ length: 13 }, (_, i) => ({

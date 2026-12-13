@@ -1860,11 +1860,11 @@ function normalizeHostnameToken(token) {
 }
 
 function isKnownCmdbHostnameToken(value) {
-  const key = String(value || "").toLowerCase().split(".")[0];
+  const key = getVmHostname(value).toLowerCase();
   if (!key || !Array.isArray(cmdbDatabase)) return false;
   return cmdbDatabase.some(server => {
     if (!server || !server.HostName) return false;
-    return String(server.HostName).toLowerCase().split(".")[0] === key;
+    return getVmHostname(server.HostName).toLowerCase() === key;
   });
 }
 
@@ -2356,9 +2356,13 @@ function processInput() {
     // Create lookup maps from CMDB database
     const cmdbHostMap = Object.create(null);
     const cmdbIpMap = Object.create(null);
-    cmdbDatabase.forEach(server => {
+    cmdbDatabase.forEach(record => {
+      if (!record) return;
+      const HostName = String(record.HostName || "").trim();
+      const IP = String(record.IP || "").trim();
+      const server = HostName === record.HostName && IP === record.IP ? record : { ...record, HostName, IP };
       if (server.HostName) {
-        const key = server.HostName.toLowerCase().split(".")[0];
+        const key = getVmHostname(server.HostName).toLowerCase();
         (cmdbHostMap[key] ||= []).push(server);
       }
       if (server.IP) {
@@ -2376,7 +2380,7 @@ function processInput() {
       const privateIp = getLabeledGmudIp(line, "private");
       const publicIp = privateIp ? getLabeledGmudIp(line, "public") : "";
       
-      const hostKey = lineHost ? lineHost.toLowerCase().split(".")[0] : "";
+      const hostKey = getVmHostname(lineHost).toLowerCase();
       let matchedServer = null;
       let cmdbConflict = false;
       let ipMatches = [];
