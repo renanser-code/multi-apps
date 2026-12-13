@@ -2323,11 +2323,12 @@ function processInput() {
       const hostKey = lineHost ? lineHost.toLowerCase().split(".")[0] : "";
       let matchedServer = null;
       let cmdbConflict = false;
+      let ipMatches = [];
 
       // Never credit one VM with the CMDB status of a different hostname at its IP.
       const hostMatches = cmdbHostMap[hostKey] || [];
       if (lineIps.length > 0) {
-        const ipMatches = [...new Set(lineIps.flatMap(ip => cmdbIpMap[ip] || []))];
+        ipMatches = [...new Set(lineIps.flatMap(ip => cmdbIpMap[ip] || []))];
         const exactMatches = ipMatches.filter(server => hostMatches.includes(server));
         const sameHostPublic = !ipMatches.length && publicIp
           ? (cmdbIpMap[publicIp] || []).filter(server => hostMatches.includes(server)) : [];
@@ -2363,6 +2364,7 @@ function processInput() {
             detectedServers.push({
               isRegistered: false,
               cmdbConflict,
+              cmdbReview: cmdbConflict ? buildCmdbIdentityReview(line, hostMatches, ipMatches) : null,
               displayName: nameOrIp,
               ip: lineIps.length > 0 ? lineIps[0] : "",
               sourceLine: line,
@@ -2464,7 +2466,7 @@ function processInput() {
         if (srv.cmdbConflict) {
           const reason = "Hostname e IP divergentes ou cadastro ambíguo no CMDB; fora do padrão até revisão.";
           const info = [srv.ip && `IP: ${srv.ip}`, srv.lineOs && `OS: ${srv.lineOs}`].filter(Boolean).join(" | ");
-          unknownVMs.push({ name: srv.displayName, info, reason, cmdbConflict: true });
+          unknownVMs.push({ name: srv.displayName, info, reason, cmdbConflict: true, cmdbReview: srv.cmdbReview });
           return;
         }
         const details = "Não encontrado no CMDB";
@@ -2539,6 +2541,44 @@ function getScopePlatform(os) {
   return "unknown";
 }
 
+function buildCmdbIdentityReview(line, hostMatches, ipMatches) {
+  const describe = record => [record.HostName, record.IP, record.Customer, normalizeCmdbPowerStatus(record.Status)].filter(Boolean).join(" | ");
+  const details = unique([
+    ...ipMatches.map(record => "Mesmo IP: " + describe(record)),
+    ...hostMatches.map(record => "Mesmo hostname: " + describe(record))
+  ]);
+  const source = getDeclaredGmudVm(line);
+  const identities = new Set(ipMatches.map(record => JSON.stringify([
+    getVmHostname(record.HostName).toLowerCase(), normalizeOsDetectionText(record.Customer).trim()
+  ])));
+  const match = identities.size === 1 && !hostMatches.length ? selectPreferredCmdbRecord(ipMatches) : null;
+  const hostname = String(match?.HostName || "").trim();
+  const customer = String(match?.Customer || "").trim();
+  const candidate = source && match?.IP === source.ip && normalizeCmdbPowerStatus(match.Status) === "Ligada"
+    && /^[a-z0-9][a-z0-9._-]{0,252}$/i.test(hostname) && customer && !/^n\/a$/i.test(customer) ? { hostname, customer } : null;
+  return { line, details, candidate };
+}
+
+function applyCmdbHostnameCorrection(index) {
+  const row = scopeTableRows[index];
+  const review = row?.cmdbReview;
+  if (!review?.candidate) return false;
+  const current = processInput().unknownVMs?.find(vm => vm.cmdbReview?.line === review.line)?.cmdbReview;
+  if (!current?.candidate || JSON.stringify(current.candidate) !== JSON.stringify(review.candidate)) return false;
+  const { hostname, customer } = current.candidate;
+  const source = getDeclaredGmudVm(current.line);
+  const input = document.getElementById("input");
+  if (!source || !window.confirm(`Confirme no chamado ou no virtualizador antes de alterar.\n\nGMUD: ${source.hostname}\nCMDB: ${hostname} | ${source.ip} | ${customer}\n\nUsar o hostname da CMDB na entrada?`)) return false;
+  const token = new RegExp(`(^|[^a-z0-9._-])${escapeRegExp(source.hostname)}(?=$|[^a-z0-9._-])`, "i");
+  const corrected = current.line.replace(token, (_, prefix) => prefix + hostname);
+  if (corrected === current.line) return false;
+  input.value = input.value.split(/\r?\n/).map(line => line === current.line ? corrected : line).join("\n");
+  generate();
+  generateClosure();
+  updateScriptPreview();
+  return true;
+}
+
 function buildScopeTableRows(data, monitoredAlerts) {
   const alertMap = new Map((monitoredAlerts || []).map(alert => [normalizeMonitoredVmName(alert.name), alert]));
   const rows = [];
@@ -2577,6 +2617,7 @@ function buildScopeTableRows(data, monitoredAlerts) {
       client: getScopeInfoValue(vm.info, "Cliente"),
       os: getScopeInfoValue(vm.info, "OS"),
       status,
+      cmdbReview: vm.cmdbReview,
       problems: [...problems, ...(vm.osConflict ? [vm.osConflict] : [])]
     });
     data.activeVMs.forEach(vm => fromVm(vm, "Ligada"));
@@ -2630,7 +2671,12 @@ function renderScopeTable() {
       ...row.classifications.map(value => `<span class="scope-tag ${/Banco/i.test(value) ? "database" : "priority"}">${escapeHtml(value)}</span>`),
       ...row.problems.map(value => `<span class="scope-tag problem">${escapeHtml(value)}</span>`)
     ].join("") || '<span class="scope-tag">Padrão</span>';
-    return `<tr class="${row.problems.length ? "has-problem" : ""}"><td><strong>${escapeHtml(row.name)}</strong></td><td>${escapeHtml(row.ip)}</td><td>${escapeHtml(row.client)}</td><td>${escapeHtml(row.os)}</td><td>${escapeHtml(row.status)}</td><td>${tags}</td></tr>`;
+    const review = row.cmdbReview;
+    const reviewHtml = review?.details.length ? `<details><summary>Ver cadastro na CMDB</summary>
+      <ul>${review.details.map(item => `<li>${escapeHtml(item)}</li>`).join("")}</ul>
+      ${review.candidate ? `<button type="button" class="secondary mini-copy-btn" onclick="applyCmdbHostnameCorrection(${scopeTableRows.indexOf(row)})">Usar hostname da CMDB</button>` : ""}
+    </details>` : "";
+    return `<tr class="${row.problems.length ? "has-problem" : ""}"><td><strong>${escapeHtml(row.name)}</strong></td><td>${escapeHtml(row.ip)}</td><td>${escapeHtml(row.client)}</td><td>${escapeHtml(row.os)}</td><td>${escapeHtml(row.status)}</td><td>${tags}${reviewHtml}</td></tr>`;
   }).join("");
   return filteredScopeTableRows;
 }

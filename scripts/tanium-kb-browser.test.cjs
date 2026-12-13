@@ -698,6 +698,37 @@ test("parsed GMUD hostname/IP pairs flow into deploy outputs only without CMDB i
   assert.doesNotMatch(b.element("closureEmailText").innerHTML, /VM-WRONG01|VM-OTHER01|VM-DISAGREE01/);
 });
 
+test("13 GMUD rows stay visible and six same-IP hostname differences require explicit review", () => {
+  const b = browser(true);
+  const records = Array.from({ length: 13 }, (_, i) => ({
+    HostName: `QA-NODE${i + 1}`, IP: `192.0.2.${i + 1}`, Customer: "QA", SO: "Windows Server 2022", Status: "Ligada"
+  }));
+  b.element("input").value = records.map((row, i) => `${i < 7 ? row.HostName : "DECLARED" + (i + 1)}\u2002\u2002${row.IP} WIN/2022 VIA VIRTUALIZADOR`).join("\n");
+  b.element("onlyPoweredOn").checked = true;
+  b.context.records = records;
+  b.read("isCmdbLoaded = true; cmdbDatabase = records; generate();");
+  assert.equal(b.read("scopeTableRows.length"), 13);
+  assert.equal(b.read("processInput().hostnames.length"), 7);
+  assert.equal(b.read("scopeTableRows.filter(row => row.cmdbReview?.candidate).length"), 6);
+  assert.match(b.element("scopeTableBody").innerHTML, /Mesmo IP: QA-NODE8/);
+  b.context.window.confirm = () => false;
+  assert.equal(b.read("applyCmdbHostnameCorrection(7)"), false);
+  b.context.window.confirm = () => true;
+  for (let i = 0; i < 6; i++) {
+    assert.equal(b.read("applyCmdbHostnameCorrection(scopeTableRows.findIndex(row => row.cmdbReview?.candidate))"), true);
+  }
+  assert.equal(b.read("processInput().hostnames.length"), 13);
+  assert.equal(b.read("processInput().ips.length"), 13);
+  assert.match(b.element("input").value, /QA-NODE8\s+192\.0\.2\.8 WIN\/2022 VIA VIRTUALIZADOR/);
+
+  b.element("input").value = "DECLARED8 192.0.2.8 WIN/2022";
+  records.push({ ...records[7], HostName: "OTHER8", Customer: "OTHER" });
+  b.read("generate()");
+  assert.equal(b.read("processInput().hostnames.length"), 0);
+  assert.equal(b.read("applyCmdbHostnameCorrection(0)"), false);
+  assert.match(b.element("scopeTableBody").innerHTML, /OTHER8/);
+});
+
 test("GMUD private/public columns keep Windows hostnames and use only the private deploy addresses", () => {
   const b = browser(true);
   b.element("onlyPoweredOn").checked = true;
