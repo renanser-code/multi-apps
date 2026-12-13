@@ -286,7 +286,7 @@ SV-DBS-BARUEL02&nbsp;&nbsp;&nbsp;10.255.68.9 - Garantir integridade dos backups
         <label class="check"><input type="checkbox" id="escapeIps"> Escapar pontos dos IPs com \.</label>
         <label class="check"><input type="checkbox" id="appendWildcard" checked> Adicionar .* no final</label>
         <label class="check"><input type="checkbox" id="ignoreInvalidIps" checked> Ignorar IPs inválidos</label>
-        <label class="check"><input type="checkbox" id="onlyPoweredOn" checked disabled> Deploy: VMs ligadas e VMs da GMUD não encontradas no CMDB</label>
+        <label class="check"><input type="checkbox" id="onlyPoweredOn" checked disabled> Deploy: VMs ligadas e alvos da GMUD sem confirmação na CMDB</label>
       </div>
 
       <div class="review-panel" id="gmudReviewPanel">
@@ -2467,17 +2467,15 @@ function processInput() {
         }
         if (!onlyPoweredOn || status === "Ligada") copyLines.push(`${srv.displayName} | Cliente: ${info.Customer || "N/A"} | IP: ${effectiveIp || "N/A"} | OS: ${effectiveOs || "N/A"} | Status: ${status}`);
       } else {
-        if (srv.cmdbConflict) {
-          const reason = "Hostname e IP divergentes ou cadastro ambíguo no CMDB; fora do padrão até revisão.";
-          const info = [srv.ip && `IP: ${srv.ip}`, srv.lineOs && `OS: ${srv.lineOs}`].filter(Boolean).join(" | ");
-          unknownVMs.push({ name: srv.displayName, info, reason, cmdbConflict: true, cmdbReview: srv.cmdbReview });
-          return;
-        }
-        const details = "Não encontrado no CMDB";
+        const details = srv.cmdbConflict ? "Divergência no CMDB" : "Não encontrado no CMDB";
+        const reason = srv.cmdbConflict
+          ? "Alvo incluído conforme a GMUD, sem confirmação da CMDB. Confira hostname e IP antes de aplicar."
+          : "Não cadastrado no CMDB";
         const info = [srv.ip && `IP: ${srv.ip}`, srv.lineOs && `OS: ${srv.lineOs}`].filter(Boolean).join(" | ");
-        unknownVMs.push({ name: srv.displayName, info, reason: "Não cadastrado no CMDB", unmatched: true, inputIp: srv.ip, inputOs: srv.lineOs });
+        unknownVMs.push({ name: srv.displayName, info, reason, unmatched: true, inputIp: srv.ip, inputOs: srv.lineOs,
+          cmdbConflict: srv.cmdbConflict, cmdbReview: srv.cmdbReview });
         
-        // A missing CMDB record must not discard an explicitly requested target.
+        // Keep the declared target without borrowing another record's identity or status.
         if (isValidIp(srv.displayName)) {
           filteredIps.push(srv.displayName);
         } else {
@@ -2492,7 +2490,7 @@ function processInput() {
           <span><strong>${srv.displayName}</strong> (${details})</span>
           <span class="status-badge status-desconhecido">Desconhecido</span>
         </div>`;
-        if (!onlyPoweredOn) copyLines.push(`${srv.displayName} | CMDB: Nao encontrado | Status: Desconhecido`);
+        if (!onlyPoweredOn) copyLines.push(`${srv.displayName} | CMDB: ${details} | Status: Desconhecido`);
       }
     });
 
@@ -2725,7 +2723,7 @@ function buildGmudReview(data, suggestedKbs, unsupportedNotices, monitoredAlerts
   if (data.isCmdbApplied) {
     if (data.unknownVMs.length > 0) add("critical", `${data.unknownVMs.length} VM(s) não encontrada(s) ou sem status válido na CMDB.`);
     const identityConflicts = data.unknownVMs.filter(vm => vm.cmdbConflict).length;
-    if (identityConflicts) add("critical", `${identityConflicts} VM(s) com hostname/IP divergente ou cadastro ambíguo. Fora do padrão até revisão.`);
+    if (identityConflicts) add("critical", `${identityConflicts} VM(s) com hostname/IP divergente ou cadastro ambíguo, incluídas conforme a GMUD. Confira os alvos antes de aplicar.`);
     const inferredNames = new Set((data.inferredOsFamilies || []).map(entry => getVmHostname(entry.name).toLowerCase()));
     const unclassified = data.unknownVMs.filter(vm => vm.unmatched && !getOsFamily(vm.inputOs) && !inferredNames.has(getVmHostname(vm.name).toLowerCase()));
     if (unclassified.length) add("warning", `${unclassified.length} VM(s) sem SO informado: incluídas na lista geral do Tanium, com classificação Windows/Linux pendente.`);
@@ -2801,7 +2799,7 @@ function updateOperationalOverview(data, suggestedKbs, unsupportedNotices, monit
   setText("summaryWindows", data.osGroups?.windows?.hostnames?.length || 0);
   setText("summaryLinux", data.osGroups?.linux?.hostnames?.length || 0);
   setText("summaryPoweredOn", data.isCmdbApplied ? data.activeVMs.length : data.hostnames.length);
-  setText("summaryOffline", data.isCmdbApplied ? data.offlineVMs.length + data.unknownVMs.length : 0);
+  setText("summaryOffline", data.isCmdbApplied ? data.offlineVMs.length + data.unknownVMs.filter(vm => !vm.unmatched).length : 0);
   setText("summaryPriority", monitoredAlerts.length);
   setText("summaryIssues", review.issueCount);
 

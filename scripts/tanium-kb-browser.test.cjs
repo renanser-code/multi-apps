@@ -651,7 +651,7 @@ test("missing CMDB targets use declared Windows/Linux without guessing an unknow
   assert(!b.read("getClosurePayload().allServersEvidencedSuccessfully"));
 });
 
-test("parsed GMUD hostname/IP pairs flow into deploy outputs only without CMDB identity conflicts", () => {
+test("parsed GMUD hostname/IP pairs with CMDB conflicts remain declared and unconfirmed", () => {
   const b = browser(true);
   b.element("onlyPoweredOn").checked = true;
   b.element("gmudEmailRaw").value = [
@@ -690,12 +690,13 @@ test("parsed GMUD hostname/IP pairs flow into deploy outputs only without CMDB i
   ].map(([HostName, IP, Status])=>({HostName, IP, Status, SO:"Windows Server 2022", Customer:"TESTE"}));
   b.read(`isCmdbLoaded=true; cmdbDatabase=${JSON.stringify(records)}; generate(); generateClosure();`);
   const result = b.read("processInput()");
-  assert.deepEqual(new Set(result.hostnames), new Set(["alpha", "orion", "NODE-NORTH", "VM-STACK01", "gamma", "VM-ON01", "VM-BLANK01"]));
-  assert.deepEqual(new Set(result.ips), new Set(["192.0.2.11", "192.0.2.12", "192.0.2.13", "192.0.2.14", "192.0.2.18", "192.0.2.21", "192.0.2.22"]));
+  assert.deepEqual(new Set(result.hostnames), new Set(["alpha", "orion", "NODE-NORTH", "VM-STACK01", "gamma", "VM-ON01", "VM-BLANK01", "VM-WRONG01", "VM-DISAGREE01"]));
+  assert.deepEqual(new Set(result.ips), new Set(["192.0.2.11", "192.0.2.12", "192.0.2.13", "192.0.2.14", "192.0.2.17", "192.0.2.18", "192.0.2.19", "192.0.2.21", "192.0.2.22"]));
   assert.deepEqual(new Set(result.unknownVMs.filter(vm=>vm.cmdbConflict).map(vm=>vm.name)), new Set(["VM-WRONG01", "VM-DISAGREE01"]));
   assert.match(b.element("gmudReviewItems").innerHTML, /hostname\/IP divergente/);
   assert.match(b.element("emailText").innerHTML, /sem confirmação no CMDB/i);
-  assert.doesNotMatch(b.element("closureEmailText").innerHTML, /VM-WRONG01|VM-OTHER01|VM-DISAGREE01/);
+  assert.match(b.element("closureEmailText").innerHTML, /VM-WRONG01/);
+  assert.doesNotMatch(b.element("closureEmailText").innerHTML, /VM-OTHER01|192\.0\.2\.31/);
 });
 
 test("CMDB lookup trims outer whitespace on names and addresses, but preserves identity differences", () => {
@@ -708,12 +709,12 @@ test("CMDB lookup trims outer whitespace on names and addresses, but preserves i
   ];
   b.read("isCmdbLoaded = true; cmdbDatabase = records; generate();");
   assert.equal(b.read("processInput().activeVMs[0].name"), "qa-win07");
-  assert.equal(b.read("processInput().ips.join(',')"), "192.0.2.7");
+  assert.equal(b.read("processInput().ips.join(',')"), "192.0.2.7,192.0.2.22");
   assert.equal(b.read("processInput().unknownVMs[0].cmdbReview.candidate.hostname"), "QA-PAPP015");
   assert.equal(b.context.records[0].HostName, "\tqa-win07\u00a0");
 });
 
-test("13 GMUD rows stay visible and six same-IP hostname differences require explicit review", () => {
+test("all 13 GMUD targets are output while six hostname differences remain unconfirmed", () => {
   const b = browser(true);
   const records = Array.from({ length: 13 }, (_, i) => ({
     HostName: `QA-NODE${i + 1}`, IP: `192.0.2.${i + 1}`, Customer: "QA", SO: "Windows Server 2022", Status: "Ligada"
@@ -723,7 +724,12 @@ test("13 GMUD rows stay visible and six same-IP hostname differences require exp
   b.context.records = records;
   b.read("isCmdbLoaded = true; cmdbDatabase = records; generate();");
   assert.equal(b.read("scopeTableRows.length"), 13);
-  assert.equal(b.read("processInput().hostnames.length"), 7);
+  assert.equal(b.read("processInput().activeVMs.length"), 7);
+  assert.equal(b.read("processInput().hostnames.length"), 13);
+  assert.equal(b.read("processInput().ips.length"), 13);
+  assert.match(b.element("windowsHostnameRegex").value, /DECLARED8/);
+  assert.doesNotMatch(b.element("windowsHostnameRegex").value, /QA-NODE8/);
+  assert.equal(b.element("summaryOffline").textContent, "0");
   assert.equal(b.read("scopeTableRows.filter(row => row.cmdbReview?.candidate).length"), 6);
   assert.match(b.element("scopeTableBody").innerHTML, /Mesmo IP: QA-NODE8/);
   b.context.window.confirm = () => false;
@@ -739,7 +745,8 @@ test("13 GMUD rows stay visible and six same-IP hostname differences require exp
   b.element("input").value = "DECLARED8 192.0.2.8 WIN/2022";
   records.push({ ...records[7], HostName: "OTHER8", Customer: "OTHER" });
   b.read("generate()");
-  assert.equal(b.read("processInput().hostnames.length"), 0);
+  assert.equal(b.read("processInput().hostnames.join(',')"), "DECLARED8");
+  assert.equal(b.read("processInput().activeVMs.length"), 0);
   assert.equal(b.read("applyCmdbHostnameCorrection(0)"), false);
   assert.match(b.element("scopeTableBody").innerHTML, /OTHER8/);
 });
@@ -776,7 +783,8 @@ test("GMUD private/public columns keep Windows hostnames and use only the privat
   assert.match(b.element("windowsIpRegex").value, /192\.0\.2\.2/);
   assert.doesNotMatch(b.element("windowsIpRegex").value, /192\.0\.2\.3|198\.51\.100/);
   b.read(`cmdbDatabase.push({HostName:"VM-OUTRA01",IP:"192.0.2.2",Status:"Ligada"});generate();`);
-  assert.equal(b.element("windowsIpRegex").value,"");
+  assert.match(b.element("windowsIpRegex").value, /192\.0\.2\.2/);
+  assert.doesNotMatch(b.element("windowsIpRegex").value, /198\.51\.100|192\.0\.2\.3/);
   assert.match(b.element("gmudReviewItems").innerHTML,/hostname\/IP divergente/);
 });
 
