@@ -29,16 +29,16 @@ Novas funcoes de interpretacao ou transformacao do corpo dos emails de GMUD exig
 
 Funcao aprovada pelo usuario em 03/12/2026. A aba Conferir GMUD extrai servidores, IPs e sistemas operacionais, elimina repeticoes identicas e compara com os dados do CMDB. IPs ou SOs conflitantes em repeticoes permanecem registrados como divergencias; nao sao sobrescritos.
 
-O corpo do e-mail permanece intacto na aba e nao e enviado a API: somente a base CMDB e baixada para comparacao local. Nao ha geracao ou envio de comunicados. Copiar dados GMUD preserva os valores extraidos do texto; Copiar dados CMDB utiliza os registros da API. O CSV inclui colunas separadas para as duas fontes.
+O corpo do e-mail permanece intacto na aba e nao e enviado a API: somente a base CMDB e baixada para comparacao local. Não há envio automático. Copiar dados GMUD preserva os valores extraidos do texto; Copiar dados CMDB utiliza os registros da API. O CSV inclui colunas separadas para as duas fontes.
 
 O JSON é uma verificação adicional opcional. Esta conferencia nao comprova a atualizacao de patches nem a atualidade do cadastro.
 
 Para reabrir a versao anterior, use a copia local completa em backups/pre-conferencia-gmud-* ou a tag Git rollback/pre-consultor-gmud-20261203. Essa copia e um ponto de retorno, nao um rollback automatico do site.
 
-## E-mail de conferencia
+## Convite revisado
 
-Apos conferir a GMUD, Gerar e-mail abre uma previa de conferencia do escopo filtrado, sem declarar inicio, encerramento ou sucesso de patches. Informe o nome completo da GMUD na previa. Ha copia de assunto, Cc, texto simples e texto formatado para colagem no Outlook. Nao existe envio automatico; o campo Cc deve ser copiado para os destinatarios pelo usuario.
+Em Conferir GMUD, cole o convite original e carregue a planilha. Confira o resultado da consulta à API e clique em Gerar e-mail. Os filtros visuais não reduzem o escopo do convite. O campo Nome completo da GMUD define o assunto. É possível copiar o texto simples ou formatado para o Outlook.
 
-E-mails da VISA usam somente resumo, sem hostnames/IPs. Os demais clientes mantem o detalhamento das duas fontes. O texto original recebido permanece intacto.
+Cada VM precisa ter IP e hostname confirmados nas duas fontes. Cadastros repetidos com o mesmo UUID e os mesmos dados de identificação, cliente, SO e estado são consolidados. Conflitos de identidade impedem a geração. O texto de entrada permanece intacto. Revise também os avisos de SO e estado antes de compartilhar.
 
-O email formatado utiliza apresentacao inspirada em manuais academicos ABNT: Times New Roman 12 pt, texto justificado, entrelinha 1,5 e recuo de 1,25 cm nos paragrafos corridos. Saudacao, resumo e assinatura nao recebem recuo; a tabela utiliza 10 pt, espaco simples e alinhamento a esquerda. Os estilos estao inline para acompanhar a copia formatada. Copiar texto nao transporta estilos; utilize Copiar formatado para preservar a tipografia no cliente de email. Nao se trata de certificacao de conformidade de um trabalho academico ou de uma norma especifica para email. Referencia: https://sddarquivos.webhostusp.sti.usp.br/Guias/Guia_TCC_convencional_FOB-USP.html
+O convite mantém o cronograma, os contatos e os dados de acesso à reunião. Confira os destinatários antes de compartilhar. A mesma VM pode constar em etapas distintas. Na mesma etapa, linhas equivalentes são consolidadas e descrições conflitantes exigem revisão. Para VISA, continua valendo o resumo sem hostnames e IPs.

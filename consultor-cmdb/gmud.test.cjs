@@ -73,3 +73,34 @@ test('formatted client email carries inline academic-style typography independen
   assert(!draft.html.includes('Arial'));
   assert(draft.text.includes('APPTEST01 | 192.0.2.1'));
 });
+
+function verified(raw) {
+  return gmud.extract(raw).entries.map(expected=>({
+    name:expected.name,query:expected.name,ip:expected.ips[0],client:'Teste',expected,
+    comparison:{level:'match',issues:[]},status:'Ligada',os:'Windows Server 2016'
+  }));
+}
+test('invitation keeps separate stages, contacts and notes, consolidating within each list',()=>{
+  const duplicate=mail.replaceAll(rows[0],rows[0]+'\n'+rows[0].toLowerCase());
+  const draft=gmud.invitation(duplicate,verified(duplicate),{name:'GMUD 123'});
+  assert.equal(draft.removed,2);
+  assert.equal(draft.text,mail);
+  assert.equal(draft.subject,'GMUD 123');
+  assert(!draft.html.includes('Resumo da conferência'));
+});
+test('partial results, different notes and inconsistent addresses block the draft',()=>{
+  const records=verified(mail);
+  assert.throws(()=>gmud.invitation(mail,records.slice(1)));
+  assert.throws(()=>gmud.invitation(mail.replace(rows[0],rows[0]+'\n'+rows[0]+' extra'),records));
+  assert.throws(()=>gmud.invitation(mail.replace('192.0.2.1','192.0.2.99'),records));
+});
+test('escaped invitation preserves text, includes missing confirmed IP and respects VISA privacy',()=>{
+  const raw='<img src=x>\r\nHOSTNAME: IP: SO:\r\nAPPTEST01';
+  const records=verified(raw);
+  records[0].ip='192.0.2.1';
+  const draft=gmud.invitation(raw,records);
+  assert(!draft.html.includes('<img'));
+  assert.equal(draft.text,raw+'    192.0.2.1');
+  const summary=gmud.invitation(raw,records,{visa:true});
+  assert(!/APPTEST01|192\.0\.2\.1|src=x/.test(summary.text+summary.html));
+});

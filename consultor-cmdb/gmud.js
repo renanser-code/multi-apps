@@ -15,13 +15,16 @@
     return [...new Set((value.match(/\b(?:\d{1,3}\.){3}\d{1,3}\b/g)||[]).filter(ip=>ip.split('.').every(p=>Number(p)<=255)))];
   }
   function extract(raw) {
-    const entries=new Map(); let table=false;
+    const entries=new Map(), locations=new Map();
+    let table=false, section=0, index=-1;
     for(const original of String(raw || '').split(/\r?\n/)) {
+      index++;
       const line=text(original).replace(/\\/g,'').replace(/\*\*/g,'').trim().replace(/^[-*]\s+/, '');
       if(!line)continue;
+      if(/^(?:\d+\s*[ao]?\s*etapa|listagem\b)/i.test(line)){section++;table=false;continue;}
       if(/^(?:hostname|servidor(?:es)?|computer name)\s*[:|]/i.test(line)){table=true;continue;}
       if(/^(?:\d+\s*[ao]?\s*etapa|time(?:\s|:)|plano de rollback|listagem completa|patches(?:\s|:)|windows\s+server\b|linux\s*$|report(?:\s|:|$)|status das|legendas|pre-requisitos|contatos|={3,}|_{3,})/i.test(line)){table=false;continue;}
-      if(/https?:\/\/|@|\b\d{2}\/\d{2}\/\d{4}\b/.test(line))continue;
+      if(/https?:\/\/|@|\b\d{2}\/\d{2}\/\d{4}\b/.test(line) && !ips(line).length)continue;
       const name=line.match(/^([a-z][a-z0-9_.-]{1,252})(?=\s|$)/i)?.[1];
       if(!name || /^(?:senhores|ola|tudo|hostname|ip|so|obs|email|telefone|gmud|kb\d+|patch|atualizacao|aprovacao|snapshot|snapshot[s]?|via|finalizada|reiniciar|validar|enviar|abrir|orquestrar|garantir|colocar|voltar|informar|agendar|agendem|cancelar|tirar|criar|acompanhar|para|as|os|ic[s]?)$/i.test(name))continue;
       const addresses=ips(line), description=os(line.slice(name.length));
@@ -30,6 +33,7 @@
       if(!table && standalone && !/\d/.test(name))continue;
       if(!table && !standalone && !/[\d.-]/.test(name))continue;
       const key=name.replace(/\.$/,'').toLowerCase();
+      locations.set(index,{key,section,addresses});
       if(!entries.has(key))entries.set(key,{name:name.replace(/\.$/,'').toUpperCase(),ips:[],systems:[],occurrences:0});
       const entry=entries.get(key);entry.occurrences++;
       entry.ips=[...new Set([...entry.ips,...addresses])];
@@ -37,7 +41,7 @@
     }
     const match=text(raw).match(/\b(?:GMUD|RFC)\s*[-:#]?\s*(\d{1,10})\b/i);
     const list=[...entries.values()];
-    return {number:match?.[1] || '',entries:list,duplicates:list.reduce((n,e)=>n+Math.max(0,e.occurrences-1),0)};
+    return {locations,number:match?.[1] || '',entries:list,duplicates:list.reduce((n,e)=>n+Math.max(0,e.occurrences-1),0)};
   }
   function compare(entry, record) {
     const issues=[]; let different=false;
@@ -63,6 +67,73 @@
     if(!entry.systems.length)add('SO não informado na GMUD');
     return {issues:[...new Set(issues)],level:different?'difference':issues.length?'review':'match'};
   }
+
+  function invitation(raw, rows, options={}) {
+    const source=extract(raw);
+    const short=name=>name.toLowerCase().split('.')[0];
+    const byHost=new Map(rows.map(row=>[short(row.name),row]));
+    const addresses=new Set(rows.map(row=>row.ip));
+    if(!rows.length || byHost.size!==rows.length || addresses.size!==rows.length)
+      throw Error('Revise os IPs e hostnames repetidos.');
+    const confirmed=new Set();
+    for(const entry of source.entries){
+      const row=byHost.get(short(entry.name));
+      if(!row || !row.ip || row.missing || row.ambiguous ||
+         (entry.name.includes('.') && entry.name.toLowerCase()!==row.name.toLowerCase()) ||
+         entry.ips.some(ip=>ip!==row.ip)) throw Error('Revise o cadastro de '+entry.name+'.');
+      confirmed.add(row);
+    }
+    if(confirmed.size!==rows.length)throw Error('Consulte novamente o texto atualizado.');
+    const draft=email(rows,options);
+    if(draft.visa)return draft;
+
+    const lines=[], seen=new Map();
+    let removed=0;
+    String(raw).split(/\r?\n/).forEach((line,i)=>{
+      const location=source.locations.get(i);
+      if(!location){
+        if(ips(line).length && !/https?:\/\//i.test(line))
+          throw Error('Confira o IP na linha '+(i+1)+' do convite.');
+        lines.push(line);return;
+      }
+      const host=short(location.key), row=byHost.get(host);
+      const written=line.match(/\b(?:\d{1,3}\.){3}\d{1,3}\b/g)||[];
+      if(written.some(ip=>ip!==row.ip))throw Error('Confira o IP de '+row.name+'.');
+      if(written.length>1){
+        let first=true;
+        line=line.replace(/\b(?:\d{1,3}\.){3}\d{1,3}\b/g,ip=>{
+          if(!first)return '';
+          first=false;return ip;
+        });
+      }
+      const id=location.section+'|'+host;
+      if(seen.has(id)){
+        const previous=seen.get(id);
+        if(previous.description!==description(line,location))
+          throw Error('Confira as informações repetidas de '+row.name+' na mesma etapa.');
+        removed++;return;
+      }
+      seen.set(id,{description:description(line,location)});
+      if(!location.addresses.length){
+        const start=line.toLowerCase().indexOf(location.key);
+        if(start<0)throw Error('Confira a linha '+(i+1)+' do convite.');
+        const end=start+location.key.length;
+        line=line.slice(0,end)+'    '+row.ip+line.slice(end);
+      }
+      lines.push(line);
+    });
+    function description(line,location){
+      return text(line).trim().replace(/^[-*]\s+/,'').replace(/^\S+/,'')
+        .replace(location.addresses[0]||'','').replace(/\s+/g,' ').trim().toLowerCase();
+    }
+    const plain=lines.join(String(raw).includes('\r\n')?'\r\n':'\n');
+    const html=lines.map(line=>line.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
+      .replace(/\t/g,'&emsp;&emsp;').replace(/ {2,}/g,s=>'&nbsp;'.repeat(s.length))).join('<br>');
+    return {...draft,removed,text:plain,
+      subject:String(options.name||'').trim() || (source.number?'GMUD '+source.number:'GMUD DE ATUALIZAÇÕES PATCHES DE SEGURANÇA'),
+      html:'<div lang="pt-BR" style="font-family:Calibri,Arial,sans-serif;font-size:11pt;line-height:1.4;color:#111;overflow-wrap:anywhere">'+html+'</div>'};
+  }
+
   function email(rows, options={}) {
     const escape=value=>String(value||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
     const font="font-family:'Times New Roman',Times,serif;";
@@ -93,7 +164,7 @@
     const closingHtml=closing.split('\n\n').map((value,index,all)=>paragraph(escape(value).replace(/\n/g,'<br>'),index!==all.length-1)).join('');
     return {subject,text:plain+'\n'+closing,html:'<div lang="pt-BR" style="'+font+'font-size:12pt;line-height:150%;text-align:justify;color:#000;background-color:#fff;">'+html+closingHtml+'</div>',visa,cc:'noc@br.clara.net; henrique.urbaninho@claranet.com; filipe.evangelista@claranet.com; aliffe.santos@claranet.com'};
   }
-  const api={extract,compare,os,email};
+  const api={extract,compare,os,email,invitation};
   if(typeof module==='object' && module.exports)module.exports=api;
   else root.CmdbGmud=api;
 })(typeof window==='object'?window:globalThis);

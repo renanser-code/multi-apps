@@ -76,3 +76,12 @@ test('comparison CSV keeps GMUD and CMDB values in separate columns',()=>{
   assert(csv.includes('"IP GMUD";"SO GMUD";"IP CMDB";"SO CMDB"'));
   assert(csv.includes('"192.0.2.1";"Windows Server 2016";"192.0.2.2";"Windows Server 2022"'));
 });
+
+test('only identical VM identities with the same UUID may share registration rows',()=>{
+  const vm={...vm1,ServerUUID:'uuid-a'};
+  const same=inventory(vm,{...vm,ServerID:2});
+  assert.equal(query('VM01',same,same).found,1);
+  const other={...vm,ServerUUID:'uuid-b'};
+  assert.equal(query('VM01',same,inventory(other)).found,0);
+  assert.equal(query('VM01',inventory(vm,other),same).found,0);
+});
