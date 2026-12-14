@@ -48,10 +48,7 @@ function snapshot(fresh = true, newer = false) {
 }
 
 function browser(realGenerators = false, time = now) {
-  // Isolate legacy formatting and OCR fixtures that have no inventory.
-  const b = inventoryBrowser(html, realGenerators, time);
-  b.read("validateCmdbScope = () => '';");
-  return b;
+  return inventoryBrowser(html, realGenerators, time);
 }
 
 function inventoryBrowser(page, realGenerators = true, time = now) {
@@ -621,7 +618,7 @@ test("manual full GMUD title escapes HTML and PowerShell quotes", () => {
   assert(b.read("buildSchedulingScript()").includes("D''CLIENTE"));
 });
 
-test("deploy includes missing GMUD hosts while excluding confirmed OFF and retired VMs", () => {
+test("pattern includes the complete GMUD while deploy eligibility excludes OFF and retired VMs", () => {
   assert.match(html, /id="onlyPoweredOn" checked disabled/);
   const b = browser(true);
   b.element("onlyPoweredOn").checked=true;
@@ -645,7 +642,7 @@ test("deploy includes missing GMUD hosts while excluding confirmed OFF and retir
   assert.equal(b.read("getMonitoredVmAlerts(processInput()).length"),0);
   assert(!b.element("emailText").innerHTML.includes("2012"));
   assert(b.element("windowsHostnameRegex").value.includes("VM-ON01"));
-  assert(!b.element("windowsHostnameRegex").value.includes("OFF"));
+  assert(b.element("windowsHostnameRegex").value.includes("OFF"));
   assert(b.element("linuxHostnameRegex").value.includes("VM-LIN01"));
   assert(!b.element("vmsList").innerHTML.includes("VM-SQL-OFF01"));
   assert(b.element("scopeTableBody").innerHTML.includes("VM-SQL-OFF01"));
@@ -671,8 +668,8 @@ test("missing CMDB targets use declared Windows/Linux without guessing an unknow
   assert(b.element("linuxHostnameRegex").value.includes("VM-NEW-LIN01"));
   assert(b.element("hostnameRegex").value.includes("VM-UNKNOWN01"));
   for(const id of ["windowsHostnameRegex","linuxHostnameRegex"]) assert(!b.element(id).value.includes("VM-UNKNOWN01"));
-  for(const name of ["VM-OLD01","VM-OLD02","VM-OFF01"]) assert(!b.element("hostnameRegex").value.includes(name));
-  assert.equal(b.element("windowsMachineCount").innerText,1);
+  for(const name of ["VM-OLD01","VM-OLD02","VM-OFF01"]) assert(b.element("hostnameRegex").value.includes(name));
+  assert.equal(b.element("windowsMachineCount").innerText,4);
   assert.equal(b.element("linuxMachineCount").innerText,1);
   assert(b.read("processInput().unknownVMs.every(vm => vm.unmatched)"));
   assert(!b.read("getClosurePayload().allServersEvidencedSuccessfully"));
@@ -806,12 +803,14 @@ test("GMUD private/public columns keep Windows hostnames and use only the privat
   ];generate();`);
   assert.equal(b.read("processInput().activeVMs.length"), 1);
   assert.equal(b.read("processInput().offlineVMs.length"), 1);
-  assert.equal(b.element("windowsMachineCount").innerText, 1);
+  assert.equal(b.element("windowsMachineCount").innerText, 2);
   assert.match(b.element("windowsIpRegex").value, /192\.0\.2\.2/);
-  assert.doesNotMatch(b.element("windowsIpRegex").value, /192\.0\.2\.3|198\.51\.100/);
+  assert.match(b.element("windowsIpRegex").value, /192\.0\.2\.3/);
+  assert.doesNotMatch(b.element("windowsIpRegex").value, /198\.51\.100/);
   b.read(`cmdbDatabase.push({HostName:"VM-OUTRA01",IP:"192.0.2.2",Status:"Ligada"});generate();`);
   assert.match(b.element("windowsIpRegex").value, /192\.0\.2\.2/);
-  assert.doesNotMatch(b.element("windowsIpRegex").value, /198\.51\.100|192\.0\.2\.3/);
+  assert.match(b.element("windowsIpRegex").value, /192\.0\.2\.3/);
+  assert.doesNotMatch(b.element("windowsIpRegex").value, /198\.51\.100/);
   assert.match(b.element("gmudReviewItems").innerHTML,/hostname\/IP divergente/);
 });
 
@@ -835,7 +834,7 @@ test("standalone hosts inherit only an unambiguous peer family, never its OS ver
   assert(b.element("hostnameRegex").value.includes("MIX-UNKNOWN01"));
 });
 
-test("manual scope generates copyable targets without including Server 2012 R2", () => {
+test("manual pattern includes declared legacy machines without reporting them as confirmed", () => {
   const b=browser(true);
   b.element("schedGmud").value="1234";
   b.element("schedGmudTitle").value="GMUD 1234 - CLIENTE TESTE | SEGURANÇA";
@@ -848,10 +847,10 @@ test("manual scope generates copyable targets without including Server 2012 R2",
   b.read("generate();generateClosure();");
   assert.equal(b.read("processInput().hostnames.length"),0);
   assert.equal(b.read("processInput().ips.length"),0);
-  assert.equal(b.element("cleanHostnames").value,"VWCSC018");
-  assert.equal(b.element("cleanIps").value,"192.0.2.1\n192.0.2.3");
+  assert.equal(b.element("cleanHostnames").value,"VWCSC018\nVM-LEGACY01");
+  assert.equal(b.element("cleanIps").value,"192.0.2.1\n192.0.2.2\n192.0.2.3");
   assert.match(b.element("cleanHostnamesLabel").textContent,/entrada manual/);
-  assert.equal(b.element("windowsIpRegex").value,"(192.0.2.1|192.0.2.3)");
+  assert.equal(b.element("windowsIpRegex").value,"(192.0.2.1|192.0.2.2|192.0.2.3)");
   assert.equal(b.read("getClosurePayload().servers.length"),3);
   const email=b.element("emailText").innerHTML;
   for (const text of ["VWCSC018","192.0.2.3","sem confirmação","BANCO DE DADOS","2012","KB6000003"]) assert(email.includes(text),text);
@@ -930,8 +929,8 @@ test("opening email remains available with an empty scope or only powered-off VM
     assert.match(email,/GMUD 1058/);
     assert.match(email,/lista de servidores ainda está em validação/);
     assert.doesNotMatch(email,/Escopo não liberado|VM-OFF01|Patches de segurança que serão aplicados/);
-    assert.equal(b.element("hostnameRegex").value,"");
-    assert.equal(b.element("ipRegex").value,"");
+    assert.equal(Boolean(b.element("hostnameRegex").value),connected);
+    assert.equal(Boolean(b.element("ipRegex").value),connected);
     assert(b.read("buildSchedulingScript()").includes("lista de servidores ainda está em validação"));
   }
 });
@@ -1110,7 +1109,7 @@ test("local file uses remote automatic catalog without a server or same-origin J
   assert.equal(b.read('KB_CATALOG["2016"].kb'), "KB6000001");
 });
 
-test("Server 2012 and R2 never enter Tanium hostname or IP outputs, even when powered on", () => {
+test("pattern includes legacy machines while email keeps their eligibility separate", () => {
   for (const os of ["Windows Server 2012", "Microsoft Windows Server 2012 R2 (64-bit)", "WIN/2012 R2", "Microsoft Server 2012 x64"]) {
     for (const ipOnly of [false, true]) {
       const b = browser(true);
@@ -1125,8 +1124,8 @@ test("Server 2012 and R2 never enter Tanium hostname or IP outputs, even when po
       assert.equal(data.activeVMs.length, 3, "inventory must retain the ON legacy VM");
       for (const id of ["cleanHostnames", "cleanIps", "hostnameRegex", "ipRegex", "windowsHostnameRegex", "windowsIpRegex", "linuxHostnameRegex", "linuxIpRegex"]) {
         const output = b.element(id).value.replace(/\\/g, "");
-        assert(!output.includes("LEGACY01"), id);
-        assert(!output.includes("192.0.2.12"), id);
+        assert.equal(output.includes("LEGACY01"), !/linux|ips|ipregex/i.test(id), id);
+        assert.equal(output.includes("192.0.2.12"), !/linux|host/i.test(id), id);
       }
       assert(b.element("windowsHostnameRegex").value.includes("VM-SUPPORTED01"));
       assert(b.element("windowsIpRegex").value.includes("192.0.2.22"));
@@ -1139,11 +1138,11 @@ test("Server 2012 and R2 never enter Tanium hostname or IP outputs, even when po
   }
 });
 
-test("all-2012 scope has empty deploy outputs, and legacy IP conflicts are blocked conservatively", () => {
+test("all-2012 pattern is available independently of deploy eligibility", () => {
   const b = browser(true);
   b.element("input").value = "VM-LEGACY01 192.0.2.12";
   b.read('isCmdbLoaded=true;cmdbDatabase=[{HostName:"VM-LEGACY01",IP:"192.0.2.12",SO:"Windows Server 2012 R2",Status:"ON"}];generate();');
-  for (const id of ["hostnameRegex", "ipRegex", "windowsHostnameRegex", "windowsIpRegex"]) assert.equal(b.element(id).value, "");
+  for (const id of ["hostnameRegex", "ipRegex", "windowsHostnameRegex", "windowsIpRegex"]) assert(b.element(id).value);
   assert(b.element("emailText").innerHTML.includes("fora do deploy"));
   const target = b.read('buildDeploymentTargets(["VM-LEGACY01","VM-NEW01"],["192.0.2.12"],[createOsEntry("VM-LEGACY01",["192.0.2.12"],"Windows Server 2012"),createOsEntry("VM-NEW01",["192.0.2.12"],"Windows Server 2022")])');
   assert.equal(target.ips.length, 0);
@@ -1542,21 +1541,39 @@ test("a resolved ON VM does not remain duplicated as unknown from an earlier hos
 
 
 for (const filename of ["gerador_tanium_hostnames_ips_v3.html", "claranet_validador_evidencias_gmud_piloto_pd.html"]) {
-  test(filename + " requires unique IP and hostname in input, API and Excel", () => {
+  test(filename + " generates patterns and both drafts regardless of CMDB availability or conflicts", () => {
     const b = inventoryBrowser(fs.readFileSync(require("node:path").join(__dirname, "..", filename), "utf8"));
     const line = "VM-APP01 192.0.2.1 WIN/2022";
     const row = { HostName: " VM-APP01.lab ", IP: "192.0.2.1", Status: "Ligada" };
     b.element("onlyPoweredOn").checked = true;
-    function check(input, api, excel, valid = false) {
+    function check(input, api, excel, confirmed = false) {
       b.element("input").value = input;
       b.read(`isCmdbLoaded = ${!!api}; cmdbDatabase = ${JSON.stringify(api || [])};
         excelCmdbIndex = ${excel ? "indexCmdbIdentities(" + JSON.stringify(excel) + ")" : "null"}; generate(); generateClosure();`);
       for (const id of ["hostnameRegex", "ipRegex", "cleanHostnames", "cleanIps"])
-        assert.equal(Boolean(b.element(id).value), valid, id + " " + b.element("identityStatus").textContent);
+        assert(b.element(id).value, id + " " + b.element("identityStatus").textContent);
+      for (const id of ["cleanHostnames","cleanIps"]) {
+        const values=b.element(id).value.toLowerCase().split("\n");
+        assert.equal(new Set(values).size,values.length);
+      }
+      assert.equal(b.element("identityStatus").textContent.includes("confirmados pela API"),confirmed);
       for (const id of ["emailText", "closureEmailText"])
-        assert.equal(Boolean(b.element(id).innerHTML), valid, id);
+        assert(b.element(id).innerHTML, id);
     }
     check(line, [row], [row], true);
+    const second="VM-APP02 192.0.2.2 WIN/2019";
+    check([line,line,line.toLowerCase(),second].join("\n"),null,null);
+    assert.equal(b.element("cleanHostnames").value,"VM-APP01\nVM-APP02");
+    assert.equal(b.element("cleanIps").value,"192.0.2.1\n192.0.2.2");
+    assert.equal(b.element("windowsHostnameRegex").value,"(VM-APP01|VM-APP02)");
+    assert.equal((b.element("emailText").innerHTML.match(/VM-APP01/gi)||[]).length,1);
+    assert(b.element("emailText").innerHTML.includes("VM-APP02"));
+    b.element("gmudEmailRaw").value = ["GMUD 123 - TESTE",line,line+" Via Storage",second].join("\n");
+    b.read('onGmudEmailInput(document.getElementById("gmudEmailRaw"))');
+    assert.equal(b.element("cleanHostnames").value,"VM-APP01\nVM-APP02");
+    assert.equal(b.element("cleanIps").value,"192.0.2.1\n192.0.2.2");
+    assert(b.element("emailText").innerHTML.includes("VM-APP02"));
+    check(line,null,[row]);
     check(line, [row], null);
     check(line, null, [row]);
     for (const change of [{}, { IP: "192.0.2.2" }, { HostName: "VM-APP02" }]) {

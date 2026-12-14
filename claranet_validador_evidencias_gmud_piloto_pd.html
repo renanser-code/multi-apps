@@ -296,12 +296,12 @@
 
       <div class="options">
         <label class="check"><input type="checkbox" id="beforeDot" checked> Hostname: pegar somente antes do primeiro ponto</label>
-        <label class="check"><input type="checkbox" id="removeDuplicates" checked disabled> Bloquear IPs e hostnames repetidos</label>
+        <label class="check"><input type="checkbox" id="removeDuplicates" checked disabled> Consolidar IPs e hostnames repetidos</label>
         <label class="check"><input type="checkbox" id="sortList"> Ordenar alfabeticamente/numericamente</label>
         <label class="check"><input type="checkbox" id="escapeIps"> Escapar pontos dos IPs com \.</label>
         <label class="check"><input type="checkbox" id="appendWildcard" checked> Adicionar .* no final</label>
         <label class="check"><input type="checkbox" id="ignoreInvalidIps" checked> Ignorar IPs inválidos</label>
-        <label class="check"><input type="checkbox" id="onlyPoweredOn" checked disabled> Deploy somente de VMs ligadas</label><div role="status" id="identityStatus"></div>
+        <label class="check"><input type="checkbox" id="onlyPoweredOn" checked disabled> Conferir VMs ligadas para o deploy</label>
       </div>
 
       <div class="review-panel" id="gmudReviewPanel">
@@ -393,7 +393,7 @@
           Cole abaixo o e-mail completo da GMUD. O gerador vai extrair: número da GMUD, data/hora, todos os e-mails encontrados e lista de servidores. Você confirma quais e-mails vão para <strong>Para</strong> e quais vão para <strong>Cc</strong>.
         </div>
         <textarea id="gmudEmailRaw" placeholder="Cole aqui o e-mail completo da GMUD recebido..." style="min-height: 150px; border-color: #0ea5e9;" oninput="onGmudEmailInput(this)"></textarea>
-        <div id="emailRawHint" style="font-size: 12px; color: #64748b; margin-top: 4px; display:none;">✅ Texto detectado — clique em Analisar para extrair os dados.</div>
+        <div id="emailRawHint" style="font-size: 12px; color: #64748b; margin-top: 4px; display:none;">Texto analisado automaticamente. Confira os dados abaixo.</div>
         <div class="row" style="margin: 10px 0 0 0;">
           <button onclick="parseGmudEmail()" style="background: #0ea5e9; color: white; font-weight: 700; border: 0; border-radius: 10px; padding: 12px 16px; cursor: pointer; font-size: 14px;">
             🔍 Analisar E-mail e Preencher Campos
@@ -536,6 +536,7 @@
         <div id="monitoredVmAlerts" class="vm-alert-list"></div>
       </div>
 
+      <div role="status" id="identityStatus" style="color:#fcd34d;margin:10px 0"></div>
       <div class="stats">
         <div class="stat"><strong id="hostCount">0</strong><span>hostnames</span></div>
         <div class="stat"><strong id="ipCount">0</strong><span>IPs</span></div>
@@ -2042,11 +2043,37 @@ function buildOsGroups(entries) {
   return { groups, osNames };
 }
 
-function buildDeploymentTargets(hostnames, ips, entries) {
-  const excluded = entries.filter(entry => isWindowsServerExcludedFromDeploy(entry.os));
+// The pattern represents the entire request. Eligibility stays separate for review.
+function buildRequestPattern(entries) {
+  const names = new Map(), addresses = new Set();
+  const normalized = entries.map(entry => {
+    const key = getVmHostname(entry.hostname).toLowerCase();
+    if (key && !names.has(key)) names.set(key, entry.hostname);
+    entry.ips.forEach(ip => addresses.add(ip));
+    return { ...entry, hostname: names.get(key) || "" };
+  });
+  const hostnames = [...names.values()], ips = [...addresses];
+  if (document.getElementById("sortList").checked) {
+    hostnames.sort((a,b) => a.localeCompare(b));
+    ips.sort(numericIpCompare);
+  }
+  const pattern = buildDeploymentTargets(hostnames, ips, normalized, true);
+  // A conflicting OS stays visible for review, but never repeats the same key in both lists.
+  const windows = pattern.osGroups.windows, linux = pattern.osGroups.linux;
+  for (const field of ["hostnames", "ips"]) {
+    const shared = new Set(windows[field].filter(value => linux[field].includes(value)));
+    if (!shared.size) continue;
+    pattern.osConflict = true;
+    for (const group of [windows, linux]) group[field] = group[field].filter(value => !shared.has(value));
+  }
+  return pattern;
+}
+
+function buildDeploymentTargets(hostnames, ips, entries, fullRequest = false) {
+  const excluded = fullRequest ? [] : entries.filter(entry => isWindowsServerExcludedFromDeploy(entry.os));
   const blockedNames = new Set(excluded.map(entry => getVmHostname(entry.hostname).toLowerCase()).filter(Boolean));
   const blockedIps = new Set(excluded.flatMap(entry => entry.ips || []));
-  const eligible = entries.filter(entry => !blockedNames.has(getVmHostname(entry.hostname).toLowerCase()) && !isWindowsServerExcludedFromDeploy(entry.os))
+  const eligible = (fullRequest ? entries : entries.filter(entry => !blockedNames.has(getVmHostname(entry.hostname).toLowerCase()) && !isWindowsServerExcludedFromDeploy(entry.os)))
     .map(entry => ({ ...entry, ips: (entry.ips || []).filter(ip => !blockedIps.has(ip)) }));
   const familyKey = name => getVmHostname(name).split(/[-_]/)[0].replace(/\d+$/, "").toLowerCase();
   const familiesByPrefix = new Map();
@@ -2403,7 +2430,7 @@ function processInput() {
       }
 
       if (matchedServer) {
-        const srvId = matchedServer.ServerID || matchedServer.ServerUUID || `${(matchedServer.HostName || "").toLowerCase()}|${matchedServer.IP || ""}|${matchedServer.Customer || ""}`;
+        const srvId = `${(matchedServer.HostName || "").toLowerCase()}|${matchedServer.IP || ""}|${matchedServer.Customer || ""}`;
         if (!processedServerIds.has(srvId)) {
           processedServerIds.add(srvId);
           detectedServers.push({
@@ -2442,6 +2469,7 @@ function processInput() {
     const filteredHostnames = [];
     const filteredIps = [];
     const scopedEntries = [];
+    const patternEntries = [];
 
     // A later IP-qualified line can resolve an earlier ambiguous hostname.
     const registeredServers = detectedServers.filter(srv => srv.isRegistered);
@@ -2477,6 +2505,10 @@ function processInput() {
         const ipInfo = effectiveIp ? ` | IP: ${effectiveIp}` : "";
         const details = `Cliente: ${info.Customer || "N/A"}${ipInfo} | OS: ${effectiveOs || "N/A"}`;
         
+        patternEntries.push(createOsEntry(
+          info.HostName ? getVmHostname(info.HostName) : "",
+          effectiveIp ? [effectiveIp] : [], effectiveOs
+        ));
         let badgeClass = "status-desconhecido";
         
         if (status.toLowerCase() === "ligada") {
@@ -2540,7 +2572,9 @@ function processInput() {
         }
         const entryHost = isValidIp(srv.displayName) ? "" : srv.displayName.split(".")[0];
         const entryIps = srv.ip ? [srv.ip] : (isValidIp(srv.displayName) ? [srv.displayName] : []);
-        scopedEntries.push(createOsEntry(entryHost, entryIps, srv.lineOs || srv.sourceLine));
+        const entry = createOsEntry(entryHost, entryIps, srv.lineOs || srv.sourceLine);
+        scopedEntries.push(entry);
+        patternEntries.push({ ...entry, ips: getGmudTargetIps(srv.sourceLine) });
         
         if (!onlyPoweredOn) listHtml += `<div class="vm-item">
           <span><strong>${escapeHtml(srv.displayName)}</strong> (${escapeHtml(details)})</span>
@@ -2562,7 +2596,7 @@ function processInput() {
     }
 
     const osData = buildOsGroups(scopedEntries);
-    return { lines, ...buildDeploymentTargets(finalHostnames, finalIps, scopedEntries), osNames: osData.osNames, activeVMs, offlineVMs, unknownVMs, isCmdbApplied: true, poweredOnOnly: onlyPoweredOn };
+    return { lines, pattern: buildRequestPattern(patternEntries), ...buildDeploymentTargets(finalHostnames, finalIps, scopedEntries), osNames: osData.osNames, activeVMs, offlineVMs, unknownVMs, isCmdbApplied: true, poweredOnOnly: onlyPoweredOn };
   } else {
     vmStatusPanel.style.display = "none";
     if (cmdbCopyResult) cmdbCopyResult.value = "";
@@ -2575,7 +2609,7 @@ function processInput() {
 
   const osData = buildOsGroups(onlyPoweredOn ? [] : rawEntries);
   const manualTargets = buildDeploymentTargets(finalHostnames, finalIps, rawEntries);
-  return { lines, ...(onlyPoweredOn ? buildDeploymentTargets([], [], []) : manualTargets), osNames: osData.osNames, manualEntries: rawEntries, manualTargets, isCmdbApplied: false, poweredOnOnly: onlyPoweredOn };
+  return { lines, pattern: buildRequestPattern(rawEntries), ...(onlyPoweredOn ? buildDeploymentTargets([], [], []) : manualTargets), osNames: osData.osNames, manualEntries: rawEntries, manualTargets, isCmdbApplied: false, poweredOnOnly: onlyPoweredOn };
 }
 
 function getDuplicateValues(values) {
@@ -2835,7 +2869,7 @@ function buildGmudReview(data, suggestedKbs, unsupportedNotices, monitoredAlerts
     if (manualReview > 0) add("warning", `${manualReview} servidor(es) exigem validação manual da evidência.`);
   }
 
-  if (data.identityIssue) add("critical", data.identityIssue);
+  if (data.identityIssue) add("warning", data.identityIssue);
   if (items.length === 0) add("ok", "Nenhuma inconsistência encontrada nos dados atuais.");
   const issueCount = items.filter(item => item.level === "critical" || item.level === "warning").length;
   const overall = items.some(item => item.level === "critical") ? "critical" : items.some(item => item.level === "warning") ? "warning" : "ok";
@@ -2931,10 +2965,17 @@ function getUnconfirmedCommunicationServers(data) {
     : data.manualEntries.flatMap(entry => (entry.hostname ? [entry.hostname] : entry.ips)
       .map(name => ({ name, ips: entry.hostname ? entry.ips : [name], os: entry.os })));
   const servers = new Map();
+  const usedIps = new Set((data.activeVMs || []).map(vm => getScopeInfoValue(vm.info, "IP")).filter(Boolean));
+  // A named entry takes precedence over a separate IP-only mention.
+  fromInput.sort((a,b) => Number(isValidIp(a.name)) - Number(isValidIp(b.name)));
   for (const { name, ips, os } of fromInput) {
-    const key = JSON.stringify([name.toLowerCase(), ips.filter(Boolean)]);
-    if (!servers.has(key)) {
-      const info = [ips.some(Boolean) && `IP: ${ips.filter(Boolean).join(", ")}`, os && `OS: ${os}`].filter(Boolean).join(" | ");
+    const key = isValidIp(name) ? name : getVmHostname(name).toLowerCase();
+    if (data.activeVMs?.some(vm => getVmHostname(vm.name).toLowerCase() === key)) continue;
+    if (!servers.has(key) || (!servers.get(key).info.includes("IP:") && ips.some(Boolean))) {
+      const fresh = unique(ips.filter(ip => ip && !usedIps.has(ip)));
+      if (isValidIp(name) && !fresh.length) continue;
+      fresh.forEach(ip => usedIps.add(ip));
+      const info = [fresh.length && "IP: " + fresh.join(", "), os && "OS: " + os].filter(Boolean).join(" | ");
       servers.set(key, { name, info, os, cmdbUnconfirmed: true });
     }
   }
@@ -2958,9 +2999,9 @@ function indexCmdbIdentities(records) {
 }
 
 function validateCmdbScope(data) {
-  if (!data.lines.length) return "Informe um hostname e um IP por linha.";
-  if (!isCmdbLoaded || !excelCmdbIndex) return "Carregue a API e a planilha Excel do CMDB.";
-  const api = indexCmdbIdentities(cmdbDatabase);
+  if (!data.lines.length) return "Cole a lista ou o e-mail da GMUD.";
+  const partial = !isCmdbLoaded || !excelCmdbIndex;
+  const api = isCmdbLoaded ? indexCmdbIdentities(cmdbDatabase) : null;
   const hosts = new Set(), ips = new Set();
   for (const [i, line] of data.lines.entries()) {
     const prefix = "Alvo " + (i + 1) + " — ";
@@ -2968,12 +3009,13 @@ function validateCmdbScope(data) {
     const addresses = getGmudTargetIps(line);
     const ip = addresses[0];
     if (!host || addresses.length !== 1 || !isValidIp(ip)) return prefix + "informe hostname e um IP válido.";
-    if (hosts.has(host)) return prefix + "hostname repetido na entrada.";
-    if (ips.has(ip)) return prefix + "IP repetido na entrada.";
+    if (hosts.has(host)) return prefix + "hostname repetido consolidado no padrão.";
+    if (ips.has(ip)) return prefix + "IP repetido consolidado no padrão.";
     hosts.add(host);
     ips.add(ip);
     let status;
     for (const [source, index] of [["API", api], ["Excel", excelCmdbIndex]]) {
+      if (!index) continue;
       const row = index.hosts.get(host);
       const byIp = index.ips.get(ip);
       if (row === null || byIp === null) return prefix + "hostname ou IP duplicado no CMDB (" + source + ").";
@@ -2984,6 +3026,7 @@ function validateCmdbScope(data) {
       status = power;
     }
   }
+  if (partial) return "Conferência parcial. API e Excel são opcionais para gerar o padrão e os e-mails.";
   if (!data.isCmdbApplied || data.activeVMs.length + data.offlineVMs.length !== hosts.size)
     return "Revise as identidades das VMs no CMDB.";
   return "";
@@ -2999,13 +3042,17 @@ function generate() {
 
   const issue = validateCmdbScope(data);
   data.identityIssue = issue;
-  document.getElementById("identityStatus").textContent = issue
-    ? "Tanium e e-mails bloqueados. " + issue : "Hostname e IP confirmados pela API e pelo Excel.";
-  const targets = issue ? buildDeploymentTargets([], [], []) : data.manualTargets || data;
-  const pendingTargets = (data.unknownVMs || []).filter(vm => vm.unmatched);
-  const source = issue ? "bloqueados" : data.isCmdbApplied
-    ? pendingTargets.length ? "CMDB e entrada da GMUD sem confirmação" : "API e Excel"
-    : "entrada manual, sem validação do CMDB";
+  const targets = data.pattern;
+  const warnings = [];
+  if (issue) warnings.push(issue);
+  if (targets.osConflict) warnings.push("SO divergente. Confira os identificadores no padrão geral.");
+  const eligible = data.manualTargets || data;
+  const excluded = Math.max(targets.hostnames.length - eligible.hostnames.length, targets.ips.length - eligible.ips.length);
+  if (excluded > 0) warnings.push("Atenção! Há VMs no padrão que estão fora do deploy.");
+  if (data.offlineVMs?.length || data.unknownVMs?.length || excluded > 0)
+    warnings.push("O padrão inclui o escopo completo. Confira estado, SO e pendências antes do deploy.");
+  document.getElementById("identityStatus").textContent = warnings.join(" ") || "Hostname e IP confirmados pela API e pelo Excel.";
+  const source = !data.isCmdbApplied ? "entrada manual" : issue ? "GMUD e CMDB, revisar avisos" : "API e Excel";
   document.getElementById("cleanHostnamesLabel").textContent = `Hostnames identificados (${source})`;
   document.getElementById("cleanIpsLabel").textContent = `IPs identificados (${source})`;
   document.getElementById("cleanHostnames").value = targets.hostnames.join("\n");
@@ -3184,8 +3231,8 @@ function generate() {
     emailHtml = introduction + "A lista de servidores ainda está em validação. A aplicação dos patches só será iniciada após a confirmação do escopo.<br><br>Em caso de dúvidas, estamos à disposição.<br>Atenciosamente,";
   }
   if (!fullGmudName) emailHtml = "<strong>Nome completo da GMUD pendente:</strong> preencha o nome completo antes de gerar o e-mail de início.";
-  document.getElementById("emailText").innerHTML = issue ? "" : applyVisaEmailPrivacy(emailHtml, emailScope);
-  document.getElementById("closureEmailText").innerHTML = issue ? "" : buildClosureEmailHtml();
+  document.getElementById("emailText").innerHTML = applyVisaEmailPrivacy(emailHtml, emailScope);
+  document.getElementById("closureEmailText").innerHTML = buildClosureEmailHtml();
   updateScopeTable(data, monitoredAlerts);
   updateOperationalOverview(data, suggestedKbs, unsupportedNotices, monitoredAlerts);
 }
@@ -4186,7 +4233,7 @@ function getClosurePayload() {
     && pendingOcrServers.length === 0
     && manualReviewServers.length === 0
     && missingEvidenceServers.length === 0;
-  const status = allServersEvidencedSuccessfully ? "Concluída com sucesso"
+  const status = data.poweredOnOnly && !servers.length && !closureEvidenceFiles.length ? "Validação pendente" : allServersEvidencedSuccessfully ? "Concluída com sucesso"
     : (evidenceAnalysisState.hasImages || unconfirmedServers.length || (servers.length === 0 && closureEvidenceFiles.length))
       && /sucesso/i.test(selectedStatus) ? "Concluída com ressalvas" : selectedStatus;
 
@@ -4731,11 +4778,9 @@ function buildVisaClosureEmailHtml(payload, gmudName) {
 }
 
 function buildClosureEmailHtml() {
-  if (validateCmdbScope(processInput())) return "";
   const payload = getClosurePayload();
   const emailGmudName = getEmailGmudName();
   if (!emailGmudName) return "<strong>Nome completo da GMUD pendente:</strong> confira se o título corresponde ao número da GMUD antes de gerar o e-mail de encerramento.";
-  if (payload.scopeBlocked) return "<strong>Escopo não liberado:</strong> nenhuma VM confirmada como ligada no inventário. Revise o escopo antes de gerar o encerramento.";
   if (isVisaEmailScope({ activeVMs: payload.servers })) return buildVisaClosureEmailHtml(payload, emailGmudName);
   const observations = payload.observations || "Sem observações adicionais.";
   let html = `Senhores, boa noite.<br><br>Encerramento da ${escapeHtml(emailGmudName)}.<br><br>`;
@@ -5411,7 +5456,7 @@ function parseGmudEmail() {
   document.getElementById("schedGmudTitle").value = headingTitle || extractFullGmudName(raw, gmudNum);
   document.getElementById("schedDate").value = schedDate;
   document.getElementById("schedTime").value = schedTime;
-  if (serverLines.length) document.getElementById("input").value = serverLines.join("\n");
+  document.getElementById("input").value = serverLines.join("\n");
 
   // 6. Build email selector UI
   const selectorList = document.getElementById("emailSelectorList");
@@ -5470,6 +5515,8 @@ function parseGmudEmail() {
 function onGmudEmailInput(el) {
   const hint = document.getElementById("emailRawHint");
   if (hint) hint.style.display = el.value.trim() ? "block" : "none";
+  if (el.value.trim()) parseGmudEmail();
+  else { document.getElementById("input").value = ""; generate(); }
 }
 
 // Apply the email checkbox selection to the To and Cc fields
@@ -5607,7 +5654,7 @@ updateScriptPreview();
 initializeKbSynchronization();
 </script>
 <script src="scripts/vendor/sheetjs-0.20.3.min.js" defer></script>
-<script src="scripts/tanium-cmdb-excel.js?v=dupla1" defer></script>
+<script src="scripts/tanium-cmdb-excel.js?v=aviso2" defer></script>
 </body>
 </html>
 

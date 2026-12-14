@@ -42,7 +42,7 @@
     panel.className = "scope-table-panel";
     panel.id = "section-cmdb-excel";
     panel.innerHTML = `
-      <summary>Excel do CMDB obrigatório para Tanium e e-mails</summary>
+      <summary>Excel do CMDB para conferência opcional</summary>
       <div class="scope-table-tools">
         <div><label for="cmdbExcelFile">Planilha CMDB (.xlsx)</label><input id="cmdbExcelFile" type="file" accept=".xlsx"></div>
         <div><label for="cmdbExcelStatus">Status</label><select id="cmdbExcelStatus" disabled></select></div>
