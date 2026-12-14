@@ -127,3 +127,22 @@ test('corrected hostname is used once per stage, preserving observation and unto
   assert(draft.text.includes('Via Storage'));
   assert(raw.includes('VM-BAD01'));
 });
+
+test('a bare list becomes an invitation with the full subject and validated fields',()=>{
+  const title='GMUD 123 - TESTE | ATUALIZAÇÕES DE SEGURANÇA';
+  const raw='VM-OLD01 192.0.2.1 WIN/2019 VIA VIRTUALIZADOR';
+  const row=verified(raw)[0];
+  Object.assign(row,{name:'VM-NEW01',correctedFrom:['VM-OLD01'],ip:'192.0.2.2',previousIp:'192.0.2.1',os:'Windows Server 2022'});
+  const draft=gmud.invitation(raw,[row],{complete:true,name:title});
+  assert.equal(draft.subject,title);
+  for(const field of ['Olá, pessoal!',title,'CRONOGRAMA','PLANO DE ROLLBACK','LISTAGEM SERVIDORES','CONTATOS','VM-NEW01 192.0.2.2 WIN/2022 VIA VIRTUALIZADOR'])assert(draft.text.includes(field),field);
+  assert(!/VM-OLD01|WIN\/2019/.test(draft.text));
+  assert.equal(gmud.titleFrom('Assunto: '+title),title);
+  assert.equal(gmud.titleFrom('TESTE | ATUALIZAÇÕES DE SEGURANÇA - GMUD 123'),title);
+});
+test('an existing invitation retains team and observation text',()=>{
+  const raw='Olá, pessoal!\nTime Cliente: Teste\nVM-OLD01 192.0.2.1 WIN/2019 Via Storage | texto livre';
+  const row=verified(raw)[0];row.os='Windows Server 2022';
+  const draft=gmud.invitation(raw,[row],{complete:true,name:'GMUD 123 - TESTE'});
+  assert.equal(draft.text,'GMUD 123 - TESTE\n\n'+raw.replace('2019','2022'));
+});

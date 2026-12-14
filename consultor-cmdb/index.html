@@ -17,14 +17,14 @@
 <body>
 <header><div class="top"><div class="brand"><img class="claranet-logo" src="claranet-logo.svg" alt="Claranet" width="158" height="34"><div><small>CLARAHUB · CMDB</small><h1>Consulta de VMs</h1></div></div><div class="statusbar" role="status"><span class="dot" id="statusDot"></span><span id="apiStatus">CMDB não carregado</span></div></div></header>
 <main><nav class="tabs" role="tablist" aria-label="Modo de consulta"><button id="lookupTab" role="tab" aria-selected="true" aria-controls="lookupPanel">Consultar VMs</button><button id="gmudTab" role="tab" aria-selected="false" aria-controls="gmudPanel" tabindex="-1">Conferir GMUD</button></nav><div id="alert" role="alert"></div><div class="layout">
-<aside class="entry"><div id="lookupPanel" role="tabpanel" aria-labelledby="lookupTab"><h2>Máquinas virtuais</h2><label for="hosts">Hostname, IP ou par por linha</label><textarea id="hosts" spellcheck="false" placeholder="SV-APP-01&#10;SV-DB-02 192.0.2.2&#10;192.0.2.3"></textarea></div><div id="gmudPanel" role="tabpanel" aria-labelledby="gmudTab" hidden><h2>Conferência da GMUD</h2><label for="gmudMail">E-mail original</label><textarea id="gmudMail" spellcheck="false" placeholder="Cole o corpo completo da GMUD"></textarea></div><div class="buttons"><button id="lookup" class="primary">Consultar VMs</button><button id="clear">Limpar</button></div><div class="source"><h2>Base CMDB</h2><label class="file-label">Carregar Excel (opcional)<input id="excelFile" type="file" accept=".xlsx"></label><p id="excelStatus">Excel opcional · servers-data.xlsx</p><button id="reload">Carregar CMDB</button><p id="sync">Última carga: —</p><p id="origin">Fonte: API ClaraHub · dados somente nesta aba</p><label class="file-label">Conferir também com JSON<input id="jsonFile" type="file" accept=".json,application/json"></label><button id="clearJson" hidden>Remover JSON</button></div></aside>
+<aside class="entry"><div id="lookupPanel" role="tabpanel" aria-labelledby="lookupTab"><h2>Máquinas virtuais</h2><label for="hosts">Hostname, IP ou par por linha</label><textarea id="hosts" spellcheck="false" placeholder="SV-APP-01&#10;SV-DB-02 192.0.2.2&#10;192.0.2.3"></textarea></div><div id="gmudPanel" role="tabpanel" aria-labelledby="gmudTab" hidden><h2>Conferência da GMUD</h2><label for="gmudMail">E-mail original</label><textarea id="gmudMail" spellcheck="false" placeholder="Cole o convite completo ou apenas a lista de VMs. Inclua o assunto com o número e o nome da GMUD."></textarea></div><div class="buttons"><button id="lookup" class="primary">Consultar VMs</button><button id="clear">Limpar</button></div><div class="source"><h2>Base CMDB</h2><label class="file-label">Carregar Excel (opcional)<input id="excelFile" type="file" accept=".xlsx"></label><p id="excelStatus">Excel opcional · servers-data.xlsx</p><button id="reload">Carregar CMDB</button><p id="sync">Última carga: —</p><p id="origin">Fonte: API ClaraHub · dados somente nesta aba</p><label class="file-label">Conferir também com JSON<input id="jsonFile" type="file" accept=".json,application/json"></label><button id="clearJson" hidden>Remover JSON</button></div></aside>
 <section class="results" id="results" aria-label="Resultados da consulta"><div id="gmudMeta" class="gmud-meta" hidden><span>GMUD: <strong id="gmudNumber">Não informada</strong></span><span>Menções adicionais: <strong id="duplicates">0</strong></span></div><div class="stats" id="stats"><div class="stat"><span>VMs consultadas</span><strong id="total">0</strong></div><div class="stat"><span>Confirmadas</span><strong id="found">0</strong></div><div class="stat"><span>Conflitos</span><strong id="ambiguous">0</strong></div><div class="stat"><span>Sem confirmação</span><strong id="missing">0</strong></div><div class="stat" id="differenceStat" hidden><span>Divergências</span><strong id="differences">0</strong></div></div>
 <div class="toolbar"><div class="filter"><label for="client">Cliente</label><select id="client"><option value="">Todos os clientes</option></select></div><div class="filter"><label for="search">Filtrar resultados</label><input type="search" id="search" placeholder="Hostname, IP ou cliente"></div><div class="export"><button id="copyOriginal" hidden disabled>Copiar dados GMUD</button><button id="copyIps" disabled>Copiar IPs</button><button id="copyResult" disabled>Copiar resultado</button><button id="csv" disabled>Baixar CSV</button><button id="email" disabled>Gerar e-mail</button></div></div>
 <div id="feedback" role="status" aria-live="polite"></div><div class="table-wrap"><table><thead><tr><th scope="col">Hostname</th><th scope="col">IP</th><th scope="col">Cliente</th><th scope="col">Estado</th><th scope="col">Sistema operacional</th></tr></thead><tbody id="rows"><tr><td colspan="5"><div class="empty"><img class="empty-icon" alt="" src="server.svg" style="filter:invert(80%)"><strong>Nenhuma consulta realizada</strong></div></td></tr></tbody></table></div><div class="foot"><span id="rowCount">0 registros</span><span>Conferência por hostname e IP nas fontes disponíveis</span></div></section></div></main>
 <footer>Consulta de inventário · sem alteração no CMDB ou execução de patches</footer>
-<dialog id="emailDialog" class="email-dialog" aria-labelledby="emailHeading"><div class="email-heading"><h2 id="emailHeading">Convite revisado</h2><button id="closeEmail">Fechar</button></div><label for="emailGmudName">Nome completo da GMUD</label><input id="emailGmudName" placeholder="GMUD 1265 - CLIENTE | ATUALIZAÇÕES DE SEGURANÇA"><label for="emailSubject">Assunto</label><input id="emailSubject" readonly><label for="emailCc">Cópia (Cc)</label><input id="emailCc" readonly><div id="emailPreview" class="email-preview"></div><div class="buttons"><button id="copySubject">Copiar assunto</button><button id="copyCc">Copiar Cc</button><button id="copyEmail">Copiar texto</button><button id="copyEmailRich" class="primary">Copiar formatado</button></div><p id="emailFeedback" role="status"></p></dialog>
+<dialog id="emailDialog" class="email-dialog" aria-labelledby="emailHeading"><div class="email-heading"><h2 id="emailHeading">Convite revisado</h2><button id="closeEmail">Fechar</button></div><label for="emailGmudName">Nome completo da GMUD</label><input id="emailGmudName" placeholder="GMUD nº - CLIENTE | ATUALIZAÇÕES DE SEGURANÇA"><p id="titleHint" style="color:#ffce7a">Informe o número e o nome completo da GMUD para finalizar o assunto e a abertura.</p><label for="emailSubject">Assunto</label><input id="emailSubject" readonly><label for="emailCc">Cópia (Cc)</label><input id="emailCc" readonly><div id="emailPreview" class="email-preview"></div><div class="buttons"><button id="copySubject">Copiar assunto</button><button id="copyCc">Copiar Cc</button><button id="copyEmail">Copiar texto</button><button id="copyEmailRich" class="primary">Copiar formatado</button></div><p id="emailFeedback" role="status"></p></dialog>
 <script src="../scripts/vendor/sheetjs-0.20.3.min.js"></script>
-<script src="gmud.js?v=20261214-ip"></script>
+<script src="gmud.js?v=20261214-convite2"></script>
 <script>
 // CORE-BEGIN
 const CmdbCore = (() => {
@@ -90,7 +90,15 @@ const CmdbCore = (() => {
          key(existing.name)===key(row.name) && key(existing.client)===key(row.client) &&
          existing.status===row.status && key(existing.os)===key(row.os))continue;
       for(const [map,id] of [[hosts,short(row.name)],[ips,row.ip]]){
-        if(id) map.set(id,map.has(id)?null:row);
+        if(!id)continue;
+        const old=map.get(id);
+        // A retired clone is not a second active owner of the address.
+        if(map===ips && old && old.name!==row.name){
+          const retired=r=>/^descontinuad[ao]$/i.test(r.status);
+          if(retired(old) && row.status==='Ligada'){map.set(id,row);continue;}
+          if(retired(row) && old.status==='Ligada')continue;
+        }
+        map.set(id,map.has(id)?null:row);
       }
     }
     return {hosts,ips};
@@ -131,12 +139,31 @@ const CmdbCore = (() => {
     };
     // Process explicit pairs before partial mentions, so a bare IP can't hide a name.
     const corrections=resolveByIp(requests,sources);
+    const declared=new Map();
+    for(const request of requests){
+      const host=short(request.name);
+      if(!declared.has(host))declared.set(host,new Set());
+      for(const ip of request.ips)declared.get(host).add(ip);
+    }
     const ranked=requests.slice().sort((a,b)=>Number(!!b.ips.length)-Number(!!a.ips.length));
     for(const {name,ips,invalid} of ranked){
       const address=ipv4(name);
       const corrected=address?'':corrections.get(short(name));
       const host=address?'':short(corrected || name);
-      const supplied=address?name:ips[0]||'';
+      let supplied=address?name:ips[0]||'';
+      let previousIp='';
+      if(host && !corrected && declared.get(host)?.size===1 && ips.length===1 && ipv4(supplied) && sources.length &&
+          sources.every(([,db])=>!db.ips.has(supplied))){
+        const matches=sources.map(([,db])=>db.hosts.get(host));
+        const first=matches.find(Boolean);
+        if(first && ipv4(first.ip) && matches.every((row,i)=>row && row.ip===first.ip &&
+            (!first.uuid || !row.uuid || row.uuid===first.uuid) &&
+            (!first.client || !row.client || key(first.client)===key(row.client)) &&
+            key(row.name)===key(first.name) && sources[i][1].ips.get(row.ip)===row &&
+            (!key(name).includes('.') || key(name)===key(row.name)))) {
+          previousIp=supplied;supplied=first.ip;
+        }
+      }
       const warnings=[];
       let match=null;
       if(invalid || ips.length>1 || (supplied && !ipv4(supplied)))warnings.push('Confira os IPs informados');
@@ -154,6 +181,7 @@ const CmdbCore = (() => {
           (match.client && row.client && key(match.client)!==key(row.client)) ||
           (row.status!=='Não informado' && match.status!=='Não informado' && match.status!==row.status)))
           warnings.push('Divergência entre fontes em '+label);
+        if(match && match.os && row.os && key(match.os)!==key(row.os))warnings.push('SO divergente entre fontes');
         match ||= row;
       }
       const id=host || short(match?.name), ip=supplied || match?.ip || '';
@@ -165,7 +193,7 @@ const CmdbCore = (() => {
         continue;
       }
       const item={name:host?name:'',ip:ipv4(ip)?ip:'',client:'',os:'',status:'Sem validação',
-        ...match,query:name,correctedFrom:corrected?[name]:[],warnings,missing:!match};
+        ...match,query:name,previousIp,correctedFrom:corrected?[name]:[],warnings,missing:!match};
       if(item.ip && addresses.has(item.ip)){
         const other=addresses.get(item.ip);
         if(!id || short(other.name)===id)continue;
@@ -208,7 +236,7 @@ function busy(value) { loading=value; $('reload').disabled=value; $('lookup').te
 function visibleRows() { const q=$('search').value.trim().toLowerCase(); return result.rows.filter(r => (!$('client').value || r.client===$('client').value) && (!q || [r.name,r.ip,r.client,r.status,r.query,...r.correctedFrom,...(r.expected?.ips||[]),...(r.expected?.systems||[]),...(r.comparison?.issues||[])].join(' ').toLowerCase().includes(q))); }
 function readInput() {
   activeGmud=mode==='gmud'?CmdbGmud.extract($('gmudMail').value):null;
-  lastNames=activeGmud?activeGmud.entries:CmdbCore.parse($('hosts').value);
+  lastNames=activeGmud?activeGmud.entries:CmdbCore.parse($('hosts').value.split(/\r?\n/).filter(line=>!CmdbGmud.titleFrom(line)).join('\n'));
   $('gmudNumber').textContent=activeGmud?.number || 'Não informada';
   $('duplicates').textContent=activeGmud?.duplicates || 0;
 }
@@ -257,6 +285,7 @@ function runQuery() {
   const caption=labels.length?'Conferência com '+labels.join(' e ')+'.':'Dados da entrada, sem confirmação do CMDB.';
   const fixes=result.rows.filter(r=>r.correctedFrom.length).map(r=>
     'Validado pelo IP '+r.ip+' · '+r.correctedFrom.join(', ')+' → '+r.name);
+  for(const r of result.rows)if(r.previousIp)fixes.push(r.name+' · IP corrigido: '+r.previousIp+' → '+r.ip);
   const notes=[...fixes,...result.issues.slice(0,10)];
   if(result.issues.length>10)notes.push('Mais '+(result.issues.length-10)+' pendências na tabela.');
   notice(lastNames.length?[caption,...notes].join(' • '):'');
@@ -317,24 +346,27 @@ $('excelFile').addEventListener('change',async event=>{
   }finally{event.target.value='';}
 });
 $('client').addEventListener('change',render); $('search').addEventListener('input',render);
-$('clear').addEventListener('click',()=>{const input=mode==='gmud'?$('gmudMail'):$('hosts');input.value='';$('search').value='';lastNames=[];activeGmud=null;$('gmudNumber').textContent='Não informada';$('duplicates').textContent='0';resetResult();notice();input.focus();});
+$('clear').addEventListener('click',()=>{const input=mode==='gmud'?$('gmudMail'):$('hosts');input.value='';delete $('emailGmudName').dataset.source;$('search').value='';lastNames=[];activeGmud=null;$('gmudNumber').textContent='Não informada';$('duplicates').textContent='0';resetResult();notice();input.focus();});
 $('lookupTab').addEventListener('click',()=>setMode('lookup'));$('gmudTab').addEventListener('click',()=>setMode('gmud'));
 function updateEmailDraft(){
-  const raw=mode==='gmud' ? $('gmudMail').value : emailRows.map(row=>
-    [row.name===row.ip?'':row.name,row.ip,row.os].filter(Boolean).join('    ')
-  ).join('\n') || $('hosts').value;
+  const raw=$(mode==='gmud'?'gmudMail':'hosts').value;
   emailDraft=CmdbGmud.invitation(raw,emailRows,{
-    name:$('emailGmudName').value,number:activeGmud?.number,
+    name:$('emailGmudName').value,number:activeGmud?.number,complete:true,
     visa:/\b(?:visa\d*|hyperativa|hiperativa)\b/i.test(raw) || activeGmud?.entries.some(e=>/^visa\d/i.test(e.name))
   });
   $('emailSubject').value=emailDraft.subject;
+  $('titleHint').hidden=/\bGMUD\s*[-:#]?\s*\d+\s*[-–—]\s*\S/i.test(emailDraft.subject);
   $('emailCc').value=emailDraft.cc;
   $('emailPreview').innerHTML=emailDraft.html;
 }
 $('email').addEventListener('click',()=>{
   if(!result.rows.length){readInput();runQuery();}
   if(!lookupIndex && !loading && lastNames.length)consult();
-  $('emailGmudName').value=activeGmud?.number?'GMUD '+activeGmud.number:'';
+  const input=$(mode==='gmud'?'gmudMail':'hosts').value;
+  if($('emailGmudName').dataset.source!==mode){
+    $('emailGmudName').value=CmdbGmud.titleFrom(input) || (activeGmud?.number?'GMUD '+activeGmud.number:'');
+    $('emailGmudName').dataset.source=mode;
+  }
   refreshDraft();
   $('emailDialog').showModal();
 });
@@ -342,7 +374,7 @@ function refreshDraft(){
   emailRows=result.rows.map(row=>({...row,name:row.name || row.query,
     expected:row.expected || {ips:row.ip?[row.ip]:[],systems:[]}}));
   updateEmailDraft();
-  $('emailHeading').textContent=emailDraft.visa?'Resumo de conferência':mode==='gmud'?'Convite revisado':'Lista de VMs para e-mail';
+  $('emailHeading').textContent=emailDraft.visa?'Resumo de conferência':'Convite revisado';
   $('emailFeedback').textContent=emailDraft.visa?'Resumo sem identificadores.':
     emailRows.length+' VMs · '+emailDraft.removed+' repetições removidas. '+(emailDraft.review || result.issues.length || !lookupIndex?'Revise as pendências antes de compartilhar.':'');
   const count=emailRows.filter(r=>r.correctedFrom.length).length;
@@ -354,7 +386,7 @@ $('copySubject').addEventListener('click',async()=>{await copy(emailDraft.subjec
 $('copyCc').addEventListener('click',async()=>{await copy(emailDraft.cc);$('emailFeedback').textContent=$('feedback').textContent;});
 $('copyEmail').addEventListener('click',async()=>{await copy(emailDraft.text);$('emailFeedback').textContent=$('feedback').textContent;});
 $('copyEmailRich').addEventListener('click',async()=>{try{if(!navigator.clipboard?.write||!window.ClipboardItem)throw Error();await navigator.clipboard.write([new ClipboardItem({'text/html':new Blob([emailDraft.html],{type:'text/html'}),'text/plain':new Blob([emailDraft.text],{type:'text/plain'})})]);$('emailFeedback').textContent='Copiado com formatação.';}catch{await copy(emailDraft.text);$('emailFeedback').textContent=$('feedback').textContent==='Copiado.'?'Copiado como texto simples.':$('feedback').textContent;}});
-for(const id of ['hosts','gmudMail'])$(id).addEventListener('input',()=>{activeGmud=null;lastNames=[];resetResult();notice();$('gmudNumber').textContent='Não informada';$('duplicates').textContent='0';});
+for(const id of ['hosts','gmudMail'])$(id).addEventListener('input',()=>{delete $('emailGmudName').dataset.source;activeGmud=null;lastNames=[];resetResult();notice();$('gmudNumber').textContent='Não informada';$('duplicates').textContent='0';});
 for(const id of ['lookupTab','gmudTab'])$(id).addEventListener('keydown',event=>{if(['ArrowLeft','ArrowRight','Home','End'].includes(event.key)){event.preventDefault();setMode(event.key==='Home'?'lookup':event.key==='End'?'gmud':mode==='gmud'?'lookup':'gmud');$(mode+'Tab').focus();}});
 $('copyOriginal').addEventListener('click',()=>{const names=new Set(visibleRows().flatMap(r=>[r.query,r.name,...r.correctedFrom].map(name=>name.toLowerCase())));copy(activeGmud.entries.filter(e=>names.has(e.name.toLowerCase())).map(e=>`${e.name} | IP GMUD: ${e.ips.join(' | ')||'Não informado'} | SO GMUD: ${e.systems.join(' | ')||'Não informado'}`).join('\n'));});
 $('copyIps').addEventListener('click',()=>copy([...new Set(visibleRows().map(r=>r.ip).filter(Boolean))].join('\n')));

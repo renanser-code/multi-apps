@@ -27,7 +27,9 @@ test('short name, exact FQDN, IP and pair resolve to one VM',()=>{
   assert.equal(r.rows.length,1);
   assert.equal(r.rows[0].ip,vm1.IP);
   assert.equal(query('VM01.wrong',single,single).found,0);
-  assert.equal(query('VM01 192.0.2.5',single,single).found,0);
+  const corrected=query('VM01 192.0.2.5',single,single);
+  assert.equal(corrected.rows[0].ip,'192.0.2.4');
+  assert.equal(corrected.rows[0].previousIp,'192.0.2.5');
 });
 test('duplicates in either source cannot be resolved by power state or domain',()=>{
   assert.equal(query('SV-APP01.example.local').found,0);
@@ -119,4 +121,13 @@ test('known hostname, duplicated IP and contradictory sources do not trigger rep
     assert.equal(r.rows[0].name,'VM-BAD01');
     assert.equal(r.rows[0].correctedFrom.length,0);
   }
+});
+
+test('a retired clone does not mask the single active IP owner',()=>{
+  const retired={...vm1,HostName:'OLD-CLONE',Status:'Descontinuada'};
+  for(const db of [inventory(vm1,retired),inventory(retired,vm1)]){
+    assert.equal(query('TYPO01 192.0.2.4',db,db).rows[0].name,vm1.HostName);
+  }
+  const db=inventory(vm1,{...retired,Status:'OFF'});
+  assert.equal(query('TYPO01 192.0.2.4',db,db).found,0);
 });

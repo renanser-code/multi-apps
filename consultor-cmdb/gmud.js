@@ -21,7 +21,7 @@
     for(const original of input) {
       index++;
       const line=text(original).replace(/\\/g,'').replace(/\*\*/g,'').trim().replace(/^[-*•]\s*/, '');
-      if(!line)continue;
+      if(!line || titleFrom(line))continue;
       if(/^(?:\d+\s*[ao]?\s*etapa|listagem\b)/i.test(line)){section++;table=false;continue;}
       if(/^(?:hostname|servidor(?:es)?|computer name)\s*[:|]/i.test(line)){table=true;continue;}
       if(/^(?:\d+\s*[ao]?\s*etapa|time(?:\s|:)|plano de rollback|listagem completa|patches(?:\s|:)|windows\s+server\b|linux\s*$|report(?:\s|:|$)|status das|legendas|pre-requisitos|contatos|={3,}|_{3,})/i.test(line)){table=false;continue;}
@@ -77,15 +77,92 @@
     return {issues:[...new Set(issues)],level:different?'difference':issues.length?'review':'match'};
   }
 
+  function titleFrom(raw){
+    for(const line of String(raw||'').split(/\r?\n/)){
+      const title=line.trim().replace(/^(?:assunto|subject)\s*:\s*/i,'');
+      if(/^GMUD\s*[-:#]?\s*\d+\s*[-–—]\s*\S/i.test(title))return title;
+      const trailing=title.match(/^(.+?)\s+[-–—]\s+GMUD\s*(\d+)$/i);
+      if(trailing)return 'GMUD '+trailing[2]+' - '+trailing[1];
+    }
+    return '';
+  }
+
+  const systemField=/\b(?:(?:microsoft\s+)?windows\s+server|win|ws)\s*[/ -]?\s*(?:2003|2008|2012|2016|2019|2022|2025)(?:\s+R2)?(?:\s+\(64-bit\))?|\b(?:windows|debian|ubuntu|rocky|almalinux|centos|suse|sles|red hat|rhel|oracle linux|linux)(?:\s+linux)?\b/i;
+  function systemLabel(row){
+    const parsed=os(row?.os);
+    if(!parsed || parsed.uncertain)return '';
+    if(parsed.version)return 'WIN/'+parsed.version;
+    return parsed.distro || '';
+  }
+
+  function buildSchedule(subject,lines){
+    const header='HOSTNAME:\tIP:\tSO:\tOBS:';
+    const storage=lines.filter(l=>/via\s+storage/i.test(l));
+    const virtual=lines.filter(l=>/via\s+virtualizador/i.test(l));
+    const backup=lines.filter(l=>/\b(?:DBA|backup|banco de dados)\b/i.test(l));
+    const teams=['Time de Command','Time de Backup','Time de CCP','Time Cliente'];
+    const steps=[
+      ['Time Command','- Abrir GMUD.','- Orquestrar equipes.'],
+      ['Time Backup','- Confirmar a integridade dos backups dos servidores de banco de dados.',...(backup.length?[header,...backup]:[])],
+      ['Time CCP','- Tirar o snapshot via storage dos servidores maiores que 3 TB, quando aplicável.',...(storage.length?[header,...storage]:[])],
+      ['Time de Command Center','- Tirar snapshot via virtualizador.',...(virtual.length?[header,...virtual]:[])],
+      ['Time de Command Center','- Colocar os ICs em manutenção.','- Reiniciar as VMs e verificar a integridade após a inicialização.','- Criar a política no Patch Manager e acompanhar a atividade.','- Em caso de erro, seguir com a aplicação manual dos patches.','- Reiniciar as máquinas que solicitarem.','- Validar a instalação dos KBs dentro da janela do cliente.','- Verificar se a atualização automática pelo Windows Update está desabilitada.'],
+      ['Time Cliente','- Validar o funcionamento do ambiente.'],
+      ['Time de Command Center','- Enviar ao cliente o relatório das máquinas atualizadas e pendentes conforme a seção Status das atualizações.','- Agendar a remoção dos snapshots do virtualizador após 48 horas.','- Cancelar a atividade de rollback caso não seja necessária.']
+    ];
+    return ['Olá, pessoal!','Tudo bem?','',
+      'Estou organizando esta reunião para acompanhamento na execução da '+subject+', conforme cronograma abaixo.','',
+      'IMPORTANTE: AVANÇAR A GMUD ATÉ CONCLUIR AS ETAPAS DE EXECUÇÃO E VERIFICAÇÃO.','',
+      'Time de Command: responsável pela execução desta GMUD.',
+      'OBS: Não esquecer de enviar o relatório ao cliente informando o status final da atividade.','',
+      '============================ CRONOGRAMA =================================','','ATUAÇÕES:','',
+      ...steps.flatMap((step,i)=>[(i+1)+'ª ETAPA',...step,'']),
+      'PLANO DE ROLLBACK:','- Voltar o snapshot retirado no início da atividade.','',
+      'LISTAGEM SERVIDORES','',header,...lines,'',
+      'PATCHES DISPONIBILIZADOS','Atualizações de segurança aplicáveis aos sistemas da listagem.','',
+      'REPORT:','','Status das atualizações:','Pré-requisitos:','= Aprovação da GMUD','= ICs em manutenção','= Snapshot','',
+      'LEGENDAS','= Atualização concluída','= Pendente','= Em andamento','= Não realizadas | reagendar','',
+      '============================ CONTATOS ====================================','','TIMES DE ATUAÇÃO',...teams];
+  }
+
+  function formattedInvitation(lines){
+    const escape=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+    const html=[];
+    let table=false;
+    const flat=lines.flatMap(s=>s.split(/\r?\n/));
+    for(const [i,line] of flat.entries()){
+      const header=/^\s*(?:SERVIDORES:\s*)?HOSTNAME:\s*IP:/i.test(line);
+      if(header && flat[i+1]?.trim().startsWith('HOSTNAME:'))continue;
+      const fields=line.trim().match(/^(\S+)\s+((?:\d{1,3}\.){3}\d{1,3})\s+(.+?)(?:\t+|\s{2,}|\s+(?=via\s))(.+)$/i);
+      if(table && !fields){html.push('</table>');table=false;}
+      if(header || fields){
+        if(!table)html.push('<table style="border-collapse:collapse;width:100%;font:10pt Calibri,Arial,sans-serif">');
+        table=true;
+        const cells=header?['HOSTNAME','IP','SO','OBS']:fields.slice(1);
+        html.push('<tr>'+cells.map(s=>'<td style="border:1px solid #bcc6d0;padding:5px 8px;'+(header?'background:#e8edf3;font-weight:bold;':'')+'">'+escape(s)+'</td>').join('')+'</tr>');
+      }else{
+        const value=escape(line).replace(/https?:\/\/[^\s<>]+?(?=&gt;|\s|$)/gi,url=>'<a href="'+url.replace(/"/g,'&quot;')+'">'+url+'</a>').replace(/\t/g,'&emsp;&emsp;').replace(/ {2,}/g,s=>'&nbsp;'.repeat(s.length));
+        html.push((/^(?:\d+ª ETAPA|IMPORTANTE:|={3}|PLANO DE ROLLBACK|LISTA|PATCHES |REPORT:|LEGENDAS|TIMES DE ATUAÇÃO)/i.test(line)?'<strong>'+value+'</strong>':value)+'<br>');
+      }
+    }
+    if(table)html.push('</table>');
+    return html.join('');
+  }
+
   function invitation(raw, rows, options={}) {
     const source=extract(raw);
     const short=name=>name.toLowerCase().split('.')[0];
     const byHost=new Map(rows.map(row=>[short(row.name),row]));
     const aliases=new Map();
     for(const row of rows)for(const original of row.correctedFrom || [])aliases.set(short(original),row);
-    const draft=email(rows,options);
+    const number=source.number || options.number;
+    const subject=String(options.name||'').trim() || titleFrom(raw) ||
+      (number?'GMUD '+number:'GMUD DE ATUALIZAÇÕES PATCHES DE SEGURANÇA');
+    const draft=email(rows,{...options,name:subject});
     if(draft.visa)return draft;
     const input=String(raw).split(/\r?\n/), lines=[], seen=new Map(), owners=new Map();
+    const listOnly=options.complete && rows.length && !/^(?:\s*(?:Olá|Prezados|Senhores|Estou organizando|Time |OBS:|\d+ª ETAPA)|.*(?:CRONOGRAMA|ROLLBACK|CONTATOS|reunião do Microsoft Teams|PATCHES DISPONIBILIZADOS))/im.test(raw);
+    const details=new Map();
     let removed=0, review=!rows.length || rows.some(r=>r.missing || r.ambiguous || r.warnings?.length);
     for(let i=0;i<input.length;i++){
       const location=source.locations.get(i);
@@ -101,7 +178,22 @@
         if(start>=0)line=line.slice(0,start)+correction.name+line.slice(start+location.key.length);
         else review=true;
       }
-      if(!row || !row.ip || location.addresses.some(ip=>ip!==row.ip))review=true;
+      if(row && !row.missing && !row.ambiguous){
+        if(row.previousIp && location.addresses.includes(row.previousIp))
+          line=line.replace(row.previousIp,row.ip);
+        const label=systemLabel(row);
+        const offset=row.ip?line.indexOf(row.ip):-1;
+        if(label && offset>=0){
+          const end=offset+row.ip.length;
+          const rest=line.slice(end);
+          const field=rest.match(systemField);
+          if(field && !rest.slice(0,field.index).replace(/[\s|:()=-]|\b(?:OS|SO)\b/gi,'')){
+            const supplied=os(field[0]);
+            if(supplied?.label!==os(row.os)?.label)line=line.slice(0,end)+rest.replace(systemField,label);
+          }else if(!field && !rest.trim())line+='    '+label;
+        }
+      }
+      if(!row || !row.ip || location.addresses.some(ip=>ip!==row.ip && ip!==row.previousIp))review=true;
       const note=text(line).trim().replace(/^[-*•]\s*/,'').replace(/^\S+/,'')
         .replace(/\b(?:\d{1,3}\.){3}\d{1,3}\b/g,'').replace(/\s+/g,' ').trim();
       if(seen.has(id)){
@@ -129,12 +221,23 @@
         review=true;return '[IP em revisão]';
       });
       lines.push(line);
+      details.set(host,lines.length-1);
+    }
+    if(options.complete && listOnly){
+      const records=rows.map(row=>{
+        const original=lines[details.get(short(row.name))];
+        if(original && ips(original).length)return original;
+        return [row.name,row.ip!==row.name?row.ip:'',systemLabel(row)||row.os].filter(Boolean).join('    ');
+      });
+      lines.splice(0,lines.length,...buildSchedule(subject,records));
+    }else if(options.complete && /GMUD\s*[-:#]?\s*\d+/i.test(subject)){
+      const intro=lines.findIndex(line=>/execução da GMUD/i.test(line));
+      if(intro>=0)lines[intro]=lines[intro].replace(/execução da GMUD(?: DE ATUALIZAÇÕES PATCHES DE SEGURANÇA|\s+\d+[^,]*)?/i,()=> 'execução da '+subject);
+      else if(!lines.some(line=>line.includes(subject)))lines.unshift(subject,'');
     }
     const plain=lines.join(String(raw).includes('\r\n')?'\r\n':'\n');
-    const html=lines.map(line=>line.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
-      .replace(/\t/g,'&emsp;&emsp;').replace(/ {2,}/g,s=>'&nbsp;'.repeat(s.length))).join('<br>');
-    return {...draft,removed,review,text:plain,
-      subject:String(options.name||'').trim() || (source.number?'GMUD '+source.number:'GMUD DE ATUALIZAÇÕES PATCHES DE SEGURANÇA'),
+    const html=formattedInvitation(lines);
+    return {...draft,removed,review,text:plain,subject,
       html:'<div lang="pt-BR" style="font-family:Calibri,Arial,sans-serif;font-size:11pt;line-height:1.4;color:#111;overflow-wrap:anywhere">'+html+'</div>'};
   }
 
@@ -168,7 +271,7 @@
     const closingHtml=closing.split('\n\n').map((value,index,all)=>paragraph(escape(value).replace(/\n/g,'<br>'),index!==all.length-1)).join('');
     return {subject,text:plain+'\n'+closing,html:'<div lang="pt-BR" style="'+font+'font-size:12pt;line-height:150%;text-align:justify;color:#000;background-color:#fff;">'+html+closingHtml+'</div>',visa,cc:'noc@br.clara.net; henrique.urbaninho@claranet.com; filipe.evangelista@claranet.com; aliffe.santos@claranet.com'};
   }
-  const api={extract,compare,os,email,invitation};
+  const api={extract,compare,os,email,invitation,titleFrom};
   if(typeof module==='object' && module.exports)module.exports=api;
   else root.CmdbGmud=api;
 })(typeof window==='object'?window:globalThis);
