@@ -20,7 +20,7 @@
     const input=String(raw || '').split(/\r?\n/);
     for(const original of input) {
       index++;
-      const line=text(original).replace(/\\/g,'').replace(/\*\*/g,'').trim().replace(/^[-*]\s+/, '');
+      const line=text(original).replace(/\\/g,'').replace(/\*\*/g,'').trim().replace(/^[-*•]\s*/, '');
       if(!line)continue;
       if(/^(?:\d+\s*[ao]?\s*etapa|listagem\b)/i.test(line)){section++;table=false;continue;}
       if(/^(?:hostname|servidor(?:es)?|computer name)\s*[:|]/i.test(line)){table=true;continue;}
@@ -81,6 +81,8 @@
     const source=extract(raw);
     const short=name=>name.toLowerCase().split('.')[0];
     const byHost=new Map(rows.map(row=>[short(row.name),row]));
+    const aliases=new Map();
+    for(const row of rows)for(const original of row.correctedFrom || [])aliases.set(short(original),row);
     const draft=email(rows,options);
     if(draft.visa)return draft;
     const input=String(raw).split(/\r?\n/), lines=[], seen=new Map(), owners=new Map();
@@ -88,12 +90,19 @@
     for(let i=0;i<input.length;i++){
       const location=source.locations.get(i);
       if(!location){lines.push(input[i]);continue;}
-      const host=short(location.key), row=byHost.get(host);
+      const original=short(location.key);
+      const correction=aliases.get(original);
+      const host=correction?short(correction.name):original, row=byHost.get(host);
       const id=location.section+'|'+host;
       let line=input.slice(i,location.end+1).join('\n');
       i=location.end;
+      if(correction){
+        const start=line.toLowerCase().indexOf(location.key);
+        if(start>=0)line=line.slice(0,start)+correction.name+line.slice(start+location.key.length);
+        else review=true;
+      }
       if(!row || !row.ip || location.addresses.some(ip=>ip!==row.ip))review=true;
-      const note=text(line).trim().replace(/^[-*]\s+/,'').replace(/^\S+/,'')
+      const note=text(line).trim().replace(/^[-*•]\s*/,'').replace(/^\S+/,'')
         .replace(/\b(?:\d{1,3}\.){3}\d{1,3}\b/g,'').replace(/\s+/g,' ').trim();
       if(seen.has(id)){
         const previous=seen.get(id);
@@ -106,9 +115,10 @@
       }
       seen.set(id,{at:lines.length,notes:new Set([note.toLowerCase()])});
       if(!location.addresses.length && row?.ip && !row.missing && !row.ambiguous){
-        const start=line.toLowerCase().indexOf(location.key);
+        const token=correction?correction.name.toLowerCase():location.key;
+        const start=line.toLowerCase().indexOf(token);
         if(start>=0){
-          const end=start+location.key.length;
+          const end=start+token.length;
           line=line.slice(0,end)+'    '+row.ip+line.slice(end);
         }
       }

@@ -45,8 +45,7 @@ test('missing and incomplete records remain available for review and export',()=
   assert(core.csv(r.rows).includes('VM-NOIP'));assert.equal(r.rows.length,3);
 });
 test('conflicting input remains unconfirmed',()=>{
-  for(const line of ['VM01 192.0.2.5','VM02 192.0.2.4'])
-    assert.equal(query('VM01 192.0.2.4\n'+line,single,single).found,0);
+  assert.equal(query('VM01 192.0.2.4\nVM01 192.0.2.5',single,single).found,0);
 });
 test('reads Excel and rejects disagreement with API',()=>{
   const x=require('../scripts/vendor/sheetjs-0.20.3.min.js');
@@ -98,4 +97,26 @@ test('Excel and API can be used independently, and neither is required for outpu
   assert.equal(mismatch.found,0);
   assert.equal(mismatch.rows.length,1);
   assert(mismatch.issues.length);
+});
+
+test('unknown names resolve by unique IP, keeping the input in a separate column',()=>{
+  const note=query('- VM-TYPO01 (IP: 192.0.2.4 | OS: Windows Server 2022)',single,null);
+  assert.equal(note.rows[0].name,vm1.HostName);
+  for(const [api,excel] of [[single,null],[null,single],[single,single]]){
+    const r=query('VM-ERROR01 192.0.2.4\nVM01.lab 192.0.2.4\nVM-ERROR01',api,excel);
+    assert.equal(r.found,1);
+    assert.equal(r.rows.length,1);
+    assert.equal(r.rows[0].name,vm1.HostName);
+    assert.deepEqual(plain(r.rows[0].correctedFrom),['VM-ERROR01']);
+    assert(core.csv(r.rows).includes('"VM-ERROR01";"VM01.lab"'));
+  }
+});
+test('known hostname, duplicated IP and contradictory sources do not trigger replacement',()=>{
+  const other={...vm1,HostName:'VM-OTHER02'};
+  for(const [api,excel] of [[inventory(vm1,other),null],[single,inventory(other)],
+      [inventory(vm1,{HostName:'VM-BAD01',IP:'192.0.2.7'}),null],[null,null]]){
+    const r=query('VM-BAD01 192.0.2.4',api,excel);
+    assert.equal(r.rows[0].name,'VM-BAD01');
+    assert.equal(r.rows[0].correctedFrom.length,0);
+  }
 });

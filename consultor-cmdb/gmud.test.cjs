@@ -115,3 +115,15 @@ test('multiline input survives without CMDB, removing only repeated blocks',()=>
   assert(draft.review);
   assert.equal(gmud.invitation('Olá, pessoal!',[]).text,'Olá, pessoal!');
 });
+
+test('corrected hostname is used once per stage, preserving observation and untouched input',()=>{
+  const raw='2ª ETAPA\nVM-BAD01 192.0.2.1 WIN/2022\nVM-NEW01 192.0.2.1 WIN/2022\nLISTAGEM SERVIDORES\nVM-BAD01\n192.0.2.1 WIN/2022\nVia Storage';
+  const row=verified(raw)[0];
+  row.name='VM-NEW01';row.correctedFrom=['VM-BAD01'];
+  const draft=gmud.invitation(raw,[row]);
+  assert.equal(draft.removed,1);
+  assert.equal(draft.text.match(/VM-NEW01/g).length,2);
+  assert(!draft.html.includes('VM-BAD01'));
+  assert(draft.text.includes('Via Storage'));
+  assert(raw.includes('VM-BAD01'));
+});

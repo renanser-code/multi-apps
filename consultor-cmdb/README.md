@@ -4,6 +4,8 @@ Projeto independente do gerador Tanium. Abra `index.html` no navegador, informe 
 
 ## Comportamento
 
+Quando o nome informado não existe, a consulta procura o IPv4 nas fontes disponíveis. Um endereço único com cadastro consistente corrige o hostname no resultado e no convite. A entrada original fica preservada. Se houver ambiguidade, confira o aviso e revise o rascunho.
+
 - Retorna hostname, IP, cliente, estado e sistema operacional.
 - Nomes curtos usam correspondencia exata do hostname sem dominio. FQDNs exigem dominio exato.
 - O Excel servers-data.xlsx usado pelo Gerador Tanium é opcional. A consulta compara hostname e IPv4 nas fontes disponíveis. Sem inventário, a lista recebida continua disponível como entrada sem validação. Conflitos aparecem para revisão.
