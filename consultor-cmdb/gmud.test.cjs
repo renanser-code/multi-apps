@@ -85,7 +85,7 @@ test('invitation keeps separate stages, contacts and notes, consolidating within
   const draft=gmud.invitation(duplicate,verified(duplicate),{name:'GMUD 123'});
   assert.equal(draft.removed,2);
   assert.equal(draft.text,mail);
-  assert.equal(draft.subject,'GMUD 123');
+  assert.equal(draft.subject,undefined);
   assert(!draft.html.includes('Resumo da conferência'));
 });
 test('partial results, different notes and inconsistent addresses still produce a draft',()=>{
@@ -128,14 +128,13 @@ test('corrected hostname is used once per stage, preserving observation and unto
   assert(raw.includes('VM-BAD01'));
 });
 
-test('a bare list becomes an invitation with the full subject and validated fields',()=>{
+test('a bare list retains only its validated fields and notes',()=>{
   const title='GMUD 123 - TESTE | ATUALIZAÇÕES DE SEGURANÇA';
   const raw='VM-OLD01 192.0.2.1 WIN/2019 VIA VIRTUALIZADOR';
   const row=verified(raw)[0];
   Object.assign(row,{name:'VM-NEW01',correctedFrom:['VM-OLD01'],ip:'192.0.2.2',previousIp:'192.0.2.1',os:'Windows Server 2022'});
   const draft=gmud.invitation(raw,[row],{complete:true,name:title});
-  assert.equal(draft.subject,title);
-  for(const field of ['Olá, pessoal!',title,'CRONOGRAMA','PLANO DE ROLLBACK','LISTAGEM SERVIDORES','CONTATOS','VM-NEW01 192.0.2.2 WIN/2022 VIA VIRTUALIZADOR'])assert(draft.text.includes(field),field);
+  assert.equal(draft.text,'VM-NEW01 192.0.2.2 WIN/2022 VIA VIRTUALIZADOR');
   assert(!/VM-OLD01|WIN\/2019/.test(draft.text));
   assert.equal(gmud.titleFrom('Assunto: '+title),title);
   assert.equal(gmud.titleFrom('TESTE | ATUALIZAÇÕES DE SEGURANÇA - GMUD 123'),title);
@@ -144,5 +143,27 @@ test('an existing invitation retains team and observation text',()=>{
   const raw='Olá, pessoal!\nTime Cliente: Teste\nVM-OLD01 192.0.2.1 WIN/2019 Via Storage | texto livre';
   const row=verified(raw)[0];row.os='Windows Server 2022';
   const draft=gmud.invitation(raw,[row],{complete:true,name:'GMUD 123 - TESTE'});
-  assert.equal(draft.text,'GMUD 123 - TESTE\n\n'+raw.replace('2019','2022'));
+  assert.equal(draft.text,raw.replace('2019','2022'));
+});
+
+test('copies only the body, preserving both lists, whitespace, observations, patches and contacts',()=>{
+  const vm='VM-OLD01\u2002\u2002192.0.2.1\tWIN/2019  Via Storage & OBS: 192.0.2.9 WIN/2019';
+  const header='HOSTNAME: IP: SO: OBS:';
+  const body=['Olá, pessoal!','Tudo bem?','','2ª ETAPA',header,header,vm,'LISTA COMPLETA DE SERVIDORES:',header,vm,
+    'PATCHES DISPONIBILIZADOS','Windows Server 2019: KB123','===== CONTATOS =====','Time: @Teste','Telefone  : 00 0000-0000'].join('\r\n');
+  const raw='De: exemplo@example.org\r\nAssunto: GMUD 123 - TESTE\r\n\r\n'+body+'\r\n\r\nMicrosoft Teams\r\nVM-OTHER 192.0.2.8';
+  const records=verified(raw);
+  assert.equal(records.length,1);
+  Object.assign(records[0],{name:'VM-NEW01',correctedFrom:['VM-OLD01'],previousIp:'192.0.2.1',ip:'192.0.2.2',os:'Windows Server 2022'});
+  const draft=gmud.invitation(raw,records);
+  assert.equal(draft.text,body.replaceAll(vm,'VM-NEW01\u2002\u2002192.0.2.2\tWIN/2022  Via Storage & OBS: 192.0.2.9 WIN/2019'));
+  assert.equal(draft.removed,0);
+  assert(!/Assunto:|Microsoft Teams|VM-OTHER/.test(draft.html));
+  assert.equal(gmud.invitation(raw,[]).text,body);
+  records[0].ambiguous=true;
+  assert.equal(gmud.invitation(raw,records).text,body);
+});
+test('copying from a markdown message unwraps line breaks and preserves the greeting',()=>{
+  const raw='Assunto: Teste\\\nOlá, pessoal!\\\n\\\n\\- Exemplo\\\n&#x20;\\\n\\=== CONTATOS\nTelefone: 0000\nRodapé';
+  assert.equal(gmud.invitation(raw,[]).text,'Olá, pessoal!\n\n- Exemplo\n \n=== CONTATOS\nTelefone: 0000');
 });

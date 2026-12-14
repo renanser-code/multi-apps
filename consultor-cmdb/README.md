@@ -37,13 +37,8 @@ O JSON é uma verificação adicional opcional. Esta conferencia nao comprova a 
 
 Para reabrir a versao anterior, use a copia local completa em backups/pre-conferencia-gmud-* ou a tag Git rollback/pre-consultor-gmud-20261203. Essa copia e um ponto de retorno, nao um rollback automatico do site.
 
-## Convite revisado
+## Corpo do e-mail
 
-Em Conferir GMUD, cole o convite original. Se desejar, importe a planilha. Confira o resultado da consulta à API e clique em Gerar e-mail. Os filtros visuais não reduzem o escopo do convite. O campo Nome completo da GMUD define o assunto. É possível copiar o texto simples ou formatado para o Outlook.
+Cole o convite em Conferir GMUD e clique em Gerar e-mail. A cópia simples ou formatada contém o corpo da saudação até o último telefone dos contatos, sem cabeçalhos ou rodapé do Teams. Uma lista avulsa permanece uma lista.
 
-O rascunho fica disponível mesmo sem API ou Excel. Cadastros repetidos com o mesmo UUID e os mesmos dados de identificação, cliente, SO e estado são consolidados. Conflitos de identidade geram avisos. Revise os dados antes do envio. O texto de entrada permanece intacto. Revise também os avisos de SO e estado antes de compartilhar.
-
-O convite mantém o cronograma, os contatos e os dados de acesso à reunião. Confira os destinatários antes de compartilhar. A mesma VM pode constar em etapas distintas. Na mesma etapa, linhas equivalentes são consolidadas e descrições conflitantes exigem revisão. Para VISA, continua valendo o resumo sem hostnames e IPs.
-## Nome e número da GMUD
-
-Cole o assunto com o convite ou informe o título no campo Nome completo da GMUD. O assunto e a abertura usam o título informado. Quando a entrada é apenas uma lista, a ferramenta prepara um cronograma padrão, sem transferir contatos, credenciais ou links de outras reuniões. Para manter equipes, instruções e dados da reunião, utilize o convite completo. A prévia mantém as observações e aplica correções de hostname, IP e sistema operacional com base no inventário. Endereços com mais de um cadastro ativo permanecem em revisão. Um cadastro ligado pode prevalecer sobre um clone descontinuado.
+A ferramenta corrige hostname, IP e SO confirmados em cada etapa e na lista completa. Linhas equivalentes da mesma etapa são consolidadas. Os avisos ficam fora do corpo. A geração funciona mesmo sem API ou planilha e preserva dados sem confirmação. Para VISA, a saída continua limitada ao resumo sem identificadores.
