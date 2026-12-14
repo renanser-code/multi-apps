@@ -281,12 +281,12 @@ SV-DBS-BARUEL02&nbsp;&nbsp;&nbsp;10.255.68.9 - Garantir integridade dos backups
 
       <div class="options">
         <label class="check"><input type="checkbox" id="beforeDot" checked> Hostname: pegar somente antes do primeiro ponto</label>
-        <label class="check"><input type="checkbox" id="removeDuplicates" checked> Remover duplicados</label>
+        <label class="check"><input type="checkbox" id="removeDuplicates" checked disabled> Bloquear IPs e hostnames repetidos</label>
         <label class="check"><input type="checkbox" id="sortList"> Ordenar alfabeticamente/numericamente</label>
         <label class="check"><input type="checkbox" id="escapeIps"> Escapar pontos dos IPs com \.</label>
         <label class="check"><input type="checkbox" id="appendWildcard" checked> Adicionar .* no final</label>
         <label class="check"><input type="checkbox" id="ignoreInvalidIps" checked> Ignorar IPs inválidos</label>
-        <label class="check"><input type="checkbox" id="onlyPoweredOn" checked disabled> Deploy: VMs ligadas e alvos da GMUD sem confirmação na CMDB</label>
+        <label class="check"><input type="checkbox" id="onlyPoweredOn" checked disabled> Deploy somente de VMs ligadas</label><div role="status" id="identityStatus"></div>
       </div>
 
       <div class="review-panel" id="gmudReviewPanel">
@@ -2469,7 +2469,7 @@ function processInput() {
       } else {
         const details = srv.cmdbConflict ? "Divergência no CMDB" : "Não encontrado no CMDB";
         const reason = srv.cmdbConflict
-          ? "Alvo incluído conforme a GMUD, sem confirmação da CMDB. Confira hostname e IP antes de aplicar."
+          ? "Alvo sem confirmação da CMDB. Confira hostname e IP antes de aplicar."
           : "Não cadastrado no CMDB";
         const info = [srv.ip && `IP: ${srv.ip}`, srv.lineOs && `OS: ${srv.lineOs}`].filter(Boolean).join(" | ");
         unknownVMs.push({ name: srv.displayName, info, reason, unmatched: true, inputIp: srv.ip, inputOs: srv.lineOs,
@@ -2779,6 +2779,7 @@ function buildGmudReview(data, suggestedKbs, unsupportedNotices, monitoredAlerts
     if (manualReview > 0) add("warning", `${manualReview} servidor(es) exigem validação manual da evidência.`);
   }
 
+  if (data.identityIssue) add("critical", data.identityIssue);
   if (items.length === 0) add("ok", "Nenhuma inconsistência encontrada nos dados atuais.");
   const issueCount = items.filter(item => item.level === "critical" || item.level === "warning").length;
   const overall = items.some(item => item.level === "critical") ? "critical" : items.some(item => item.level === "warning") ? "warning" : "ok";
@@ -2883,15 +2884,67 @@ function getUnconfirmedCommunicationServers(data) {
   return [...servers.values()];
 }
 
+
+let excelCmdbIndex = null;
+
+function indexCmdbIdentities(records) {
+  const hosts = new Map(), ips = new Map();
+  for (const row of records) {
+    if (!row) continue;
+    const host = getVmHostname(row.HostName).toLowerCase();
+    const ip = String(row.IP || "").trim();
+    // A repeated key remains ambiguous, even when the rows are identical.
+    if (host) hosts.set(host, hosts.has(host) ? null : row);
+    if (ip) ips.set(ip, ips.has(ip) ? null : row);
+  }
+  return { hosts, ips };
+}
+
+function validateCmdbScope(data) {
+  if (!data.lines.length) return "Informe um hostname e um IP por linha.";
+  if (!isCmdbLoaded || !excelCmdbIndex) return "Carregue a API e a planilha Excel do CMDB.";
+  const api = indexCmdbIdentities(cmdbDatabase);
+  const hosts = new Set(), ips = new Set();
+  for (const [i, line] of data.lines.entries()) {
+    const prefix = "Alvo " + (i + 1) + " — ";
+    const host = getVmHostname(findHostname(line)).toLowerCase();
+    const addresses = getGmudTargetIps(line);
+    const ip = addresses[0];
+    if (!host || addresses.length !== 1 || !isValidIp(ip)) return prefix + "informe hostname e um IP válido.";
+    if (hosts.has(host)) return prefix + "hostname repetido na entrada.";
+    if (ips.has(ip)) return prefix + "IP repetido na entrada.";
+    hosts.add(host);
+    ips.add(ip);
+    let status;
+    for (const [source, index] of [["API", api], ["Excel", excelCmdbIndex]]) {
+      const row = index.hosts.get(host);
+      const byIp = index.ips.get(ip);
+      if (row === null || byIp === null) return prefix + "hostname ou IP duplicado no CMDB (" + source + ").";
+      if (!row || row !== byIp) return prefix + "par hostname e IP não confirmado no CMDB (" + source + ").";
+      const power = normalizeCmdbPowerStatus(row.Status);
+      if (!["Ligada", "Desligada"].includes(power) || (status && status !== power))
+        return prefix + "status desconhecido ou divergente no CMDB.";
+      status = power;
+    }
+  }
+  if (!data.isCmdbApplied || data.activeVMs.length + data.offlineVMs.length !== hosts.size)
+    return "Revise as identidades das VMs no CMDB.";
+  return "";
+}
+
 function generate() {
   updateEmailMetadataWarnings();
   const gmudNumber = document.getElementById("schedGmud").value || "XXX";
   const data = processInput();
 
-  const targets = data.manualTargets || data;
+  const issue = validateCmdbScope(data);
+  data.identityIssue = issue;
+  document.getElementById("identityStatus").textContent = issue
+    ? "Tanium e e-mails bloqueados. " + issue : "Hostname e IP confirmados pela API e pelo Excel.";
+  const targets = issue ? buildDeploymentTargets([], [], []) : data.manualTargets || data;
   const pendingTargets = (data.unknownVMs || []).filter(vm => vm.unmatched);
-  const source = data.isCmdbApplied
-    ? pendingTargets.length ? "CMDB e entrada da GMUD sem confirmação" : "filtrados pela API"
+  const source = issue ? "bloqueados" : data.isCmdbApplied
+    ? pendingTargets.length ? "CMDB e entrada da GMUD sem confirmação" : "API e Excel"
     : "entrada manual, sem validação do CMDB";
   document.getElementById("cleanHostnamesLabel").textContent = `Hostnames identificados (${source})`;
   document.getElementById("cleanIpsLabel").textContent = `IPs identificados (${source})`;
@@ -3071,8 +3124,8 @@ function generate() {
     emailHtml = introduction + "A lista de servidores ainda está em validação. A aplicação dos patches só será iniciada após a confirmação do escopo.<br><br>Em caso de dúvidas, estamos à disposição.<br>Atenciosamente,";
   }
   if (!fullGmudName) emailHtml = "<strong>Nome completo da GMUD pendente:</strong> preencha o nome completo antes de gerar o e-mail de início.";
-  document.getElementById("emailText").innerHTML = applyVisaEmailPrivacy(emailHtml, emailScope);
-  if (data.poweredOnOnly) document.getElementById("closureEmailText").innerHTML = buildClosureEmailHtml();
+  document.getElementById("emailText").innerHTML = issue ? "" : applyVisaEmailPrivacy(emailHtml, emailScope);
+  document.getElementById("closureEmailText").innerHTML = issue ? "" : buildClosureEmailHtml();
   updateScopeTable(data, monitoredAlerts);
   updateOperationalOverview(data, suggestedKbs, unsupportedNotices, monitoredAlerts);
 }
@@ -4215,6 +4268,7 @@ function buildVisaClosureEmailHtml(payload, gmudName) {
 }
 
 function buildClosureEmailHtml() {
+  if (validateCmdbScope(processInput())) return "";
   const payload = getClosurePayload();
   const emailGmudName = getEmailGmudName();
   if (!emailGmudName) return "<strong>Nome completo da GMUD pendente:</strong> confira se o título corresponde ao número da GMUD antes de gerar o e-mail de encerramento.";
@@ -5070,7 +5124,7 @@ updateScriptPreview();
 initializeKbSynchronization();
 </script>
 <script src="scripts/vendor/sheetjs-0.20.3.min.js" defer></script>
-<script src="scripts/tanium-cmdb-excel.js" defer></script>
+<script src="scripts/tanium-cmdb-excel.js?v=dupla1" defer></script>
 </body>
 </html>
 

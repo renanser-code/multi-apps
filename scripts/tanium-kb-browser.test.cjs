@@ -48,6 +48,13 @@ function snapshot(fresh = true, newer = false) {
 }
 
 function browser(realGenerators = false, time = now) {
+  // Isolate legacy formatting and OCR fixtures that have no inventory.
+  const b = inventoryBrowser(html, realGenerators, time);
+  b.read("validateCmdbScope = () => '';");
+  return b;
+}
+
+function inventoryBrowser(page, realGenerators = true, time = now) {
   const elements = new Map();
   const timers = new Map();
   const stored = new Map();
@@ -58,7 +65,7 @@ function browser(realGenerators = false, time = now) {
     static now() { return time.getTime(); }
   }
   const element = id => {
-    if (!elements.has(id)) elements.set(id, { value: "", checked: false, textContent: "", innerHTML: "", style: {}, disabled: false,
+    if (!elements.has(id)) elements.set(id, { value: "", checked: false, textContent: "", innerHTML: "", style: {}, dataset: {}, disabled: false,
       addEventListener() {}, classList: { add() {}, remove() {} } });
     return elements.get(id);
   };
@@ -69,7 +76,7 @@ function browser(realGenerators = false, time = now) {
     navigator: {}, location: { protocol: "https:", href: "https://renanser-code.github.io/multi-apps/gerador_tanium_hostnames_ips_v3.html" },
     window: { addEventListener: (name, fn) => events.set(name, fn) },
     document: { getElementById: element, querySelectorAll: () => [], hidden: false, addEventListener: (name, fn) => events.set(name, fn) } });
-  let script = html.match(/<script>([\s\S]*?)<\/script>/)[1];
+  let script = page.match(/<script>([\s\S]*?)<\/script>/)[1];
   const startup = /generate\(\);\s*(?:generateClosure\(\);\s*)?updateScriptPreview\(\);\s*initializeKbSynchronization\(\);/;
   assert(startup.test(script), "must suppress startup only, leaving real browser loader intact");
   script = script.replace(startup, "");
@@ -1532,3 +1539,35 @@ test("a resolved ON VM does not remain duplicated as unknown from an earlier hos
   b.element("input").value += "\nVM-DUP01 192.0.2.199 WIN/2022";
   assert.equal(b.read("processInput().unknownVMs.length"), 1);
 });
+
+
+for (const filename of ["gerador_tanium_hostnames_ips_v3.html", "claranet_validador_evidencias_gmud_piloto_pd.html"]) {
+  test(filename + " requires unique IP and hostname in input, API and Excel", () => {
+    const b = inventoryBrowser(fs.readFileSync(require("node:path").join(__dirname, "..", filename), "utf8"));
+    const line = "VM-APP01 192.0.2.1 WIN/2022";
+    const row = { HostName: " VM-APP01.lab ", IP: "192.0.2.1", Status: "Ligada" };
+    b.element("onlyPoweredOn").checked = true;
+    function check(input, api, excel, valid = false) {
+      b.element("input").value = input;
+      b.read(`isCmdbLoaded = ${!!api}; cmdbDatabase = ${JSON.stringify(api || [])};
+        excelCmdbIndex = ${excel ? "indexCmdbIdentities(" + JSON.stringify(excel) + ")" : "null"}; generate(); generateClosure();`);
+      for (const id of ["hostnameRegex", "ipRegex", "cleanHostnames", "cleanIps"])
+        assert.equal(Boolean(b.element(id).value), valid, id + " " + b.element("identityStatus").textContent);
+      for (const id of ["emailText", "closureEmailText"])
+        assert.equal(Boolean(b.element(id).innerHTML), valid, id);
+    }
+    check(line, [row], [row], true);
+    check(line, [row], null);
+    check(line, null, [row]);
+    for (const change of [{}, { IP: "192.0.2.2" }, { HostName: "VM-APP02" }]) {
+      const records = [row, {...row, ...change}];
+      check(line, records, [row]);
+      check(line, [row], records);
+    }
+    for (const extra of [line, "vm-app01 192.0.2.2", "VM-APP02 192.0.2.1"])
+      check(line + "\n" + extra, [row], [row]);
+    for (const input of ["VM-APP01", "192.0.2.1", "VM-APP02 192.0.2.1"]) check(input, [row], [row]);
+    check(line, [row], [{...row, Status:"OFF"}]);
+    check(line, [row], [{...row, IP:"192.0.2.2"}]);
+  });
+}

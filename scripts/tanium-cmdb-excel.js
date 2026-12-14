@@ -42,7 +42,7 @@
     panel.className = "scope-table-panel";
     panel.id = "section-cmdb-excel";
     panel.innerHTML = `
-      <summary>Consulta ao Excel da CMDB</summary>
+      <summary>Excel do CMDB obrigatório para Tanium e e-mails</summary>
       <div class="scope-table-tools">
         <div><label for="cmdbExcelFile">Planilha CMDB (.xlsx)</label><input id="cmdbExcelFile" type="file" accept=".xlsx"></div>
         <div><label for="cmdbExcelStatus">Status</label><select id="cmdbExcelStatus" disabled></select></div>
@@ -111,6 +111,8 @@
     }
 
     function reset() {
+      excelCmdbIndex = null;
+      generate();
       inventory = null;
       page = 0;
       status.replaceChildren();
@@ -135,6 +137,16 @@
         if (attempt !== revision) return;
         if (!window.XLSX) throw new Error("Leitor de Excel indisponível.");
         inventory = parseInventory(bytes, window.XLSX);
+        const columnIndex = key => {
+          const matches = inventory.columns.filter(column => normalize(column.label) === key);
+          if (matches.length !== 1) throw new Error("Confira a coluna " + key + ".");
+          return matches[0].index;
+        };
+        const host = columnIndex("hostname"), ip = columnIndex("ip"), power = columnIndex("status");
+        excelCmdbIndex = indexCmdbIdentities(inventory.records.map(row => ({
+          HostName: row[host], IP: row[ip], Status: row[power]
+        })));
+        generate();
         option(status, "*", "Todos");
         for (const entry of inventory.statuses) option(status, entry.key, `${entry.label} (${entry.count.toLocaleString("pt-BR")})`);
         option(field, "*", "Todas as colunas");
