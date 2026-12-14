@@ -1,13 +1,12 @@
 # Consultor CMDB
 
-Projeto independente do gerador Tanium. Abra `index.html` no navegador, informe os hostnames e clique em Consultar VMs. O primeiro acesso carrega a API ClaraHub; consultas seguintes utilizam o indice em memoria da aba.
+Projeto independente do gerador Tanium. Abra `index.html` no navegador, carregue o Excel do CMDB, informe hostname, IPv4 ou o par por linha e clique em Consultar VMs. O primeiro acesso carrega a API ClaraHub; consultas seguintes utilizam o indice em memoria da aba.
 
 ## Comportamento
 
 - Retorna hostname, IP, cliente, estado e sistema operacional.
 - Nomes curtos usam correspondencia exata do hostname sem dominio. FQDNs exigem dominio exato.
-- Exibe clientes distintos e multiplos IPs, sem escolher silenciosamente um cadastro.
-- A preferencia por ligadas atua apenas entre registros do mesmo nome curto e cliente.
+- A API e o Excel devem confirmar o mesmo par único de hostname e IP. Repetições da mesma consulta aparecem uma vez. Conflitos ficam fora da tabela e das exportações.
 - Copia de IPs, copia dos resultados e CSV respeitam os filtros visiveis.
 - Dados permanecem apenas na memoria da aba. Nao utiliza armazenamento local nem proxy externo.
 - Erros de conexao invalidam a base anterior; a API tem timeout e tentativas limitadas.
@@ -32,7 +31,7 @@ Funcao aprovada pelo usuario em 03/12/2026. A aba Conferir GMUD extrai servidore
 
 O corpo do e-mail permanece intacto na aba e nao e enviado a API: somente a base CMDB e baixada para comparacao local. Nao ha geracao ou envio de comunicados. Copiar dados GMUD preserva os valores extraidos do texto; Copiar dados CMDB utiliza os registros da API. O CSV inclui colunas separadas para as duas fontes.
 
-O filtro Priorizar ligadas pode suprimir registros desligados do mesmo hostname e cliente quando houver uma versao ligada; desative-o para examinar todos os registros. Um hostname associado a varios clientes continua ambiguo. Esta conferencia nao comprova a atualizacao de patches nem a atualidade do cadastro.
+O JSON é uma verificação adicional opcional. Esta conferencia nao comprova a atualizacao de patches nem a atualidade do cadastro.
 
 Para reabrir a versao anterior, use a copia local completa em backups/pre-conferencia-gmud-* ou a tag Git rollback/pre-consultor-gmud-20261203. Essa copia e um ponto de retorno, nao um rollback automatico do site.
 

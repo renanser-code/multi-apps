@@ -17,25 +17,44 @@ const db=core.index(core.normalize([
   {HostName:'VM-NOIP',Customer:'CLIENTE A',IP:'-',Status:'Ligada'},
   {HostName:'SV-APP010',Customer:'CLIENTE C',IP:'192.0.2.10',Status:'ON'}
 ]));
-test('parsing normalizes separators and duplicates without treating IPs or mail as hostnames',()=>{
-  assert.deepEqual(plain(core.parse('SV-APP01\nsv-app01; REDIS-01, 192.0.2.1 admin@example.com')),['SV-APP01','REDIS-01']);
+
+const query=(text,api=db,excel=db)=>core.query(core.parse(text),api,excel);
+const vm1={HostName:'VM01.lab',IP:'192.0.2.4',Status:'ON'};
+const inventory=(...records)=>core.index(core.normalize(records));
+const single=inventory(vm1);
+test('short name, exact FQDN, IP and pair resolve to one VM',()=>{
+  const r=query('vm01\nVM01.LAB\n192.0.2.4\nVM01;192.0.2.4',single,single);
+  assert.equal(r.rows.length,1);
+  assert.equal(r.rows[0].ip,vm1.IP);
+  assert.equal(query('VM01.wrong',single,single).found,0);
+  assert.equal(query('VM01 192.0.2.5',single,single).found,0);
 });
-test('all customers remain visible and duplicate records prefer ON',()=>{
-  const r=core.query(['SV-APP01'],db);
-  assert.equal(r.rows.length,2); assert.equal(r.ambiguous,1);
-  assert.equal(r.rows.find(x=>x.client==='CLIENTE A').status,'Ligada');
-  assert.equal(r.rows.find(x=>x.client==='CLIENTE B').status,'Desligada');
-  assert(!r.rows.some(x=>x.ip==='192.0.2.10'));
+test('duplicates in either source cannot be resolved by power state or domain',()=>{
+  assert.equal(query('SV-APP01.example.local').found,0);
+  for(const patch of [{},{IP:'192.0.2.5'},{HostName:'VM02'},{HostName:''},{Status:'OFF'}]){
+    const dup=inventory(vm1,{...vm1,...patch});
+    for(const input of ['VM01','192.0.2.4']){
+      assert.equal(query(input,dup,single).found,0);
+      assert.equal(query(input,single,dup).found,0);
+    }
+  }
 });
-test('FQDN is exact, not a short-name fallback across domains',()=>{
-  assert.equal(core.query(['SV-APP01.example.local'],db).rows.length,1);
-  assert.equal(core.query(['SV-APP01.wrong.local'],db).missing,1);
+test('missing and incomplete records are reported outside the export',()=>{
+  const r=query('REDIS-01 ABSENT01 VM-NOIP');
+  assert.equal(r.found,1);assert.equal(r.missing,1);assert.equal(r.ambiguous,1);
+  assert(!core.csv(r.rows).includes('VM-NOIP'));
 });
-test('missing and incomplete records remain explicit',()=>{
-  const r=core.query(['REDIS-01','ABSENT01','VM-NOIP'],db);
-  assert.equal(r.found,2);assert.equal(r.missing,1);assert.equal(r.total,3);
-  assert.equal(r.rows.find(x=>x.name==='VM-NOIP').ip,'');
-  assert.equal(r.rows.find(x=>x.name==='ABSENT01').status,'Não encontrado');
+test('conflicting input excludes both claims',()=>{
+  for(const line of ['VM01 192.0.2.5','VM02 192.0.2.4'])
+    assert.equal(query('VM01 192.0.2.4\n'+line,single,single).found,0);
+});
+test('reads Excel and rejects disagreement with API',()=>{
+  const x=require('../scripts/vendor/sheetjs-0.20.3.min.js');
+  const book=x.utils.book_new();
+  x.utils.book_append_sheet(book,x.utils.json_to_sheet([vm1]),'Data');
+  const sheet=core.spreadsheet(x.write(book,{type:'buffer',bookType:'xlsx'}),x);
+  assert.equal(query('VM01',single,sheet).found,1);
+  assert.equal(query('VM01',inventory({...vm1,IP:'192.0.2.6'}),sheet).found,0);
 });
 test('malformed API data is rejected',()=>{
   assert.throws(()=>core.normalize({records:[]}));
