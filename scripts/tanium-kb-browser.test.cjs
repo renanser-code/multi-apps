@@ -675,7 +675,7 @@ test("missing CMDB targets use declared Windows/Linux without guessing an unknow
   assert(!b.read("getClosurePayload().allServersEvidencedSuccessfully"));
 });
 
-test("parsed GMUD hostname/IP pairs with CMDB conflicts remain declared and unconfirmed", () => {
+test("only unknown names are resolved by unique IP, known names with different IP remain unconfirmed", () => {
   const b = browser(true);
   b.element("onlyPoweredOn").checked = true;
   b.element("gmudEmailRaw").value = [
@@ -714,16 +714,16 @@ test("parsed GMUD hostname/IP pairs with CMDB conflicts remain declared and unco
   ].map(([HostName, IP, Status])=>({HostName, IP, Status, SO:"Windows Server 2022", Customer:"TESTE"}));
   b.read(`isCmdbLoaded=true; cmdbDatabase=${JSON.stringify(records)}; generate(); generateClosure();`);
   const result = b.read("processInput()");
-  assert.deepEqual(new Set(result.hostnames), new Set(["alpha", "orion", "NODE-NORTH", "VM-STACK01", "gamma", "VM-ON01", "VM-BLANK01", "VM-WRONG01", "VM-DISAGREE01"]));
+  assert.deepEqual(new Set(result.hostnames), new Set(["alpha", "orion", "NODE-NORTH", "VM-STACK01", "gamma", "VM-ON01", "VM-BLANK01", "VM-OTHER01", "VM-DISAGREE01"]));
   assert.deepEqual(new Set(result.ips), new Set(["192.0.2.11", "192.0.2.12", "192.0.2.13", "192.0.2.14", "192.0.2.17", "192.0.2.18", "192.0.2.19", "192.0.2.21", "192.0.2.22"]));
-  assert.deepEqual(new Set(result.unknownVMs.filter(vm=>vm.cmdbConflict).map(vm=>vm.name)), new Set(["VM-WRONG01", "VM-DISAGREE01"]));
+  assert.deepEqual(new Set(result.unknownVMs.filter(vm=>vm.cmdbConflict).map(vm=>vm.name)), new Set(["VM-DISAGREE01"]));
   assert.match(b.element("gmudReviewItems").innerHTML, /hostname\/IP divergente/);
   assert.match(b.element("emailText").innerHTML, /sem confirmação no CMDB/i);
-  assert.match(b.element("closureEmailText").innerHTML, /VM-WRONG01/);
-  assert.doesNotMatch(b.element("closureEmailText").innerHTML, /VM-OTHER01|192\.0\.2\.31/);
+  assert.match(b.element("closureEmailText").innerHTML, /VM-OTHER01/);
+  assert.doesNotMatch(b.element("closureEmailText").innerHTML, /VM-WRONG01|192\.0\.2\.31/);
 });
 
-test("CMDB lookup trims outer whitespace on names and addresses, but preserves identity differences", () => {
+test("CMDB lookup trims outer whitespace and reports IP corrections", () => {
   const b = browser(true);
   b.element("onlyPoweredOn").checked = true;
   b.element("input").value = "  QA-WIN07\u2002\u2002192.0.2.7 WIN/2022  \nQA-APP015 192.0.2.22 WIN/2022";
@@ -734,11 +734,11 @@ test("CMDB lookup trims outer whitespace on names and addresses, but preserves i
   b.read("isCmdbLoaded = true; cmdbDatabase = records; generate();");
   assert.equal(b.read("processInput().activeVMs[0].name"), "qa-win07");
   assert.equal(b.read("processInput().ips.join(',')"), "192.0.2.7,192.0.2.22");
-  assert.equal(b.read("processInput().unknownVMs[0].cmdbReview.candidate.hostname"), "QA-PAPP015");
+  assert.equal(b.read("processInput().activeVMs[1].name"), "QA-PAPP015");
   assert.equal(b.context.records[0].HostName, "\tqa-win07\u00a0");
 });
 
-test("all 13 GMUD targets are output while six hostname differences remain unconfirmed", () => {
+test("all 13 GMUD targets are output with six unique IP corrections", () => {
   const b = browser(true);
   const records = Array.from({ length: 13 }, (_, i) => ({
     HostName: `QA-NODE${i + 1}`, IP: `192.0.2.${i + 1}`, Customer: "QA", SO: "Windows Server 2022", Status: "Ligada"
@@ -748,23 +748,17 @@ test("all 13 GMUD targets are output while six hostname differences remain uncon
   b.context.records = records;
   b.read("isCmdbLoaded = true; cmdbDatabase = records; generate();");
   assert.equal(b.read("scopeTableRows.length"), 13);
-  assert.equal(b.read("processInput().activeVMs.length"), 7);
+  assert.equal(b.read("processInput().activeVMs.length"), 13);
   assert.equal(b.read("processInput().hostnames.length"), 13);
   assert.equal(b.read("processInput().ips.length"), 13);
-  assert.match(b.element("windowsHostnameRegex").value, /DECLARED8/);
-  assert.doesNotMatch(b.element("windowsHostnameRegex").value, /QA-NODE8/);
-  assert.equal(b.element("summaryOffline").textContent, "0");
-  assert.equal(b.read("scopeTableRows.filter(row => row.cmdbReview?.candidate).length"), 6);
-  assert.match(b.element("scopeTableBody").innerHTML, /Mesmo IP: QA-NODE8/);
-  b.context.window.confirm = () => false;
-  assert.equal(b.read("applyCmdbHostnameCorrection(7)"), false);
-  b.context.window.confirm = () => true;
-  for (let i = 0; i < 6; i++) {
-    assert.equal(b.read("applyCmdbHostnameCorrection(scopeTableRows.findIndex(row => row.cmdbReview?.candidate))"), true);
+  assert.equal(b.read("processInput().ipCorrections.size"), 6);
+  for(const id of ["windowsHostnameRegex","emailText","closureEmailText"]){
+    const output=id==="windowsHostnameRegex"?b.element(id).value:b.element(id).innerHTML;
+    assert.match(output,/QA-NODE8/);
+    assert.doesNotMatch(output,/DECLARED8/);
   }
-  assert.equal(b.read("processInput().hostnames.length"), 13);
-  assert.equal(b.read("processInput().ips.length"), 13);
-  assert.match(b.element("input").value, /QA-NODE8\s+192\.0\.2\.8 WIN\/2022 VIA VIRTUALIZADOR/);
+  assert.match(b.element("scopeTableBody").innerHTML, /informado na GMUD: DECLARED8/);
+  assert.match(b.element("input").value,/DECLARED8/);
 
   b.element("input").value = "DECLARED8 192.0.2.8 WIN/2022";
   records.push({ ...records[7], HostName: "OTHER8", Customer: "OTHER" });
@@ -1560,6 +1554,15 @@ for (const filename of ["gerador_tanium_hostnames_ips_v3.html", "claranet_valida
       for (const id of ["emailText", "closureEmailText"])
         assert(b.element(id).innerHTML, id);
     }
+    const typo="VM-AP01 192.0.2.1 WIN/2022";
+    check(typo,[row],null);
+    assert.equal(b.element("cleanHostnames").value,"VM-APP01");
+    assert.match(b.element("identityStatus").textContent,/VM-AP01 → VM-APP01/);
+    check([typo,line,"VM-AP01"].join("\n"),[row],[row]);
+    assert.equal(b.element("cleanHostnames").value,"VM-APP01");
+    assert.equal(b.element("cleanIps").value,"192.0.2.1");
+    check(typo,[row],[{...row,HostName:"OTHER01"}]);
+    assert.equal(b.element("cleanHostnames").value,"VM-AP01");
     check(line, [row], [row], true);
     const second="VM-APP02 192.0.2.2 WIN/2019";
     check([line,line,line.toLowerCase(),second].join("\n"),null,null);

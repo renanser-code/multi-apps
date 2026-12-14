@@ -2289,6 +2289,24 @@ function includePoweredOnCmdbAliases(matches, ipMap) {
   return [...new Set([...matches, ...aliases])];
 }
 
+// Only replace an unknown GMUD name when the address resolves in both directions.
+function resolveUnknownHostByIp(hostKey, addresses, hostMap, ipMap) {
+  if (!hostKey || hostMap[hostKey] || addresses.length !== 1) return null;
+  const ip = addresses[0];
+  const matches = ipMap[ip] || [];
+  if (!isValidIp(ip) || matches.length !== 1) return null;
+  const row = matches[0];
+  const key = getVmHostname(row.HostName).toLowerCase();
+  if (!/^[a-z0-9][a-z0-9._-]{0,252}$/i.test(row.HostName) || isValidIp(row.HostName)
+      || !key || hostMap[key]?.length !== 1) return null;
+  if (excelCmdbIndex) {
+    const other = excelCmdbIndex.ips.get(ip);
+    if (excelCmdbIndex.hosts.has(hostKey) || other === null || excelCmdbIndex.hosts.get(key) === null) return null;
+    if ((other || excelCmdbIndex.hosts.has(key)) && (!other || excelCmdbIndex.hosts.get(key) !== other)) return null;
+  }
+  return row;
+}
+
 function processInput() {
   const input = document.getElementById("input").value;
   const lines = input.split(/\r?\n/).filter(line => line.trim());
@@ -2341,6 +2359,7 @@ function processInput() {
       }
     });
 
+    const ipCorrections = new Map();
     const detectedServers = [];
     const processedServerIds = new Set();
     const processedUnregisteredNames = new Set();
@@ -2356,7 +2375,7 @@ function processInput() {
       let cmdbConflict = false;
       let ipMatches = [];
 
-      // Never credit one VM with the CMDB status of a different hostname at its IP.
+      // An existing hostname with a different address remains a conflict.
       const hostMatches = cmdbHostMap[hostKey] || [];
       if (lineIps.length > 0) {
         ipMatches = [...new Set(lineIps.flatMap(ip => cmdbIpMap[ip] || []))];
@@ -2367,6 +2386,13 @@ function processInput() {
           ? hostMatches : [];
         const candidates = lineHost ? (exactMatches.length ? exactMatches : sameHostPublic.length ? sameHostPublic : hostnameOnly) : ipMatches;
         matchedServer = selectPreferredCmdbRecord(includePoweredOnCmdbAliases(candidates, cmdbIpMap));
+        if (!matchedServer && !hostMatches.length && lineHost) {
+          matchedServer = resolveUnknownHostByIp(hostKey, lineIps, cmdbHostMap, cmdbIpMap);
+          if (matchedServer) {
+            const ip = matchedServer.IP;
+            ipCorrections.set(hostKey + "|" + ip, { original: lineHost, hostname: matchedServer.HostName, ip });
+          }
+        }
         cmdbConflict = !matchedServer && Boolean(hostMatches.length || ipMatches.length);
       } else {
         matchedServer = selectPreferredCmdbRecord(includePoweredOnCmdbAliases(hostMatches, cmdbIpMap));
@@ -2419,6 +2445,8 @@ function processInput() {
     const registeredServers = detectedServers.filter(srv => srv.isRegistered);
     const resolvedServers = detectedServers.filter(srv => {
       if (srv.isRegistered) return true;
+      if (!srv.ip && [...ipCorrections.values()].some(item =>
+          getVmHostname(item.original).toLowerCase() === getVmHostname(srv.displayName).toLowerCase())) return false;
       const matches = registeredServers.filter(registered => {
         const sameHost = getVmHostname(srv.displayName).toLowerCase() === getVmHostname(registered.displayName).toLowerCase();
         const sameIp = Boolean(srv.ip) && srv.ip === registered.ip;
@@ -2540,7 +2568,7 @@ function processInput() {
     }
 
     const osData = buildOsGroups(scopedEntries);
-    return { lines, pattern: buildRequestPattern(patternEntries), ...buildDeploymentTargets(finalHostnames, finalIps, scopedEntries), osNames: osData.osNames, activeVMs, offlineVMs, unknownVMs, isCmdbApplied: true, poweredOnOnly: onlyPoweredOn };
+    return { lines, ipCorrections, pattern: buildRequestPattern(patternEntries), ...buildDeploymentTargets(finalHostnames, finalIps, scopedEntries), osNames: osData.osNames, activeVMs, offlineVMs, unknownVMs, isCmdbApplied: true, poweredOnOnly: onlyPoweredOn };
   } else {
     vmStatusPanel.style.display = "none";
     if (cmdbCopyResult) cmdbCopyResult.value = "";
@@ -2654,7 +2682,9 @@ function buildScopeTableRows(data, monitoredAlerts) {
       os: getScopeInfoValue(vm.info, "OS"),
       status,
       cmdbReview: vm.cmdbReview,
-      problems: [...problems, ...(vm.osConflict ? [vm.osConflict] : [])]
+      problems: [...problems, ...(vm.osConflict ? [vm.osConflict] : []),
+        ...[...data.ipCorrections.values()].filter(item => item.hostname === vm.name)
+          .map(item => "Validado pelo IP " + item.ip + " · informado na GMUD: " + item.original)]
     });
     data.activeVMs.forEach(vm => fromVm(vm, "Ligada"));
     data.offlineVMs.forEach(vm => fromVm(vm, "Desligada", ["Fora do escopo"]));
@@ -2948,9 +2978,11 @@ function validateCmdbScope(data) {
   const hosts = new Set(), ips = new Set();
   for (const [i, line] of data.lines.entries()) {
     const prefix = "Alvo " + (i + 1) + " — ";
-    const host = getVmHostname(findHostname(line)).toLowerCase();
+    const original = getVmHostname(findHostname(line)).toLowerCase();
     const addresses = getGmudTargetIps(line);
     const ip = addresses[0];
+    const correction = data.ipCorrections?.get(original + "|" + ip);
+    const host = correction ? getVmHostname(correction.hostname).toLowerCase() : original;
     if (!host || addresses.length !== 1 || !isValidIp(ip)) return prefix + "informe hostname e um IP válido.";
     if (hosts.has(host)) return prefix + "hostname repetido consolidado no padrão.";
     if (ips.has(ip)) return prefix + "IP repetido consolidado no padrão.";
@@ -2984,6 +3016,9 @@ function generate() {
   data.identityIssue = issue;
   const targets = data.pattern;
   const warnings = [];
+  for (const item of data.ipCorrections?.values() || []) {
+    warnings.push("Validado pelo IP " + item.ip + " no CMDB: " + item.original + " → " + item.hostname + ".");
+  }
   if (issue) warnings.push(issue);
   if (targets.osConflict) warnings.push("SO divergente. Confira os identificadores no padrão geral.");
   const eligible = data.manualTargets || data;
@@ -2992,7 +3027,7 @@ function generate() {
   if (data.offlineVMs?.length || data.unknownVMs?.length || excluded > 0)
     warnings.push("O padrão inclui o escopo completo. Confira estado, SO e pendências antes do deploy.");
   document.getElementById("identityStatus").textContent = warnings.join(" ") || "Hostname e IP confirmados pela API e pelo Excel.";
-  const source = !data.isCmdbApplied ? "entrada manual" : issue ? "GMUD e CMDB, revisar avisos" : "API e Excel";
+  const source = data.ipCorrections?.size ? "CMDB com correção por IP" : !data.isCmdbApplied ? "entrada manual" : issue ? "GMUD e CMDB, revisar avisos" : "API e Excel";
   document.getElementById("cleanHostnamesLabel").textContent = `Hostnames identificados (${source})`;
   document.getElementById("cleanIpsLabel").textContent = `IPs identificados (${source})`;
   document.getElementById("cleanHostnames").value = targets.hostnames.join("\n");
