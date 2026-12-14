@@ -112,11 +112,61 @@
     return parsed.distro || '';
   }
 
+  // Only format rows already identified as servers by the inventory parser.
+  function serverCells(line){
+    const match=line.trim().match(/^(\S+)[\s|]+((?:\d{1,3}\.){3}\d{1,3})(?:[\s|]+([\s\S]*))?$/);
+    if(!match)return null;
+    const [,host,ip,tail='']=match;
+    const rest=tail.trim();
+    const system=rest.match(systemField);
+    const separated=rest.match(/^(.+?)(?:\s{2,}|\t|\s*\|\s*|\s+(?=via\s))/i);
+    let so='';
+    if(!/^via\s/i.test(rest)){
+      if(separated)so=separated[1];
+      else if(system?.index===0)so=system[0];
+      else so=rest.split(/\s/)[0];
+    }
+    return [host,ip,so,rest.slice(so.length).replace(/^[\s|]+/,'')];
+  }
+
+  function formatBody(lines,servers,eol){
+    const escape=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+    const header=/^\s*(hostname:?)[\s|]+(IP:?)[\s|]+(S\.?O\.?:?)[\s|]+(OBS\.?:?)\s*$/i;
+    const plain=[],html=[];
+    const font='font:11pt Calibri,Arial,sans-serif;color:#000;';
+    for(let i=0;i<lines.length;){
+      const headings=lines[i].match(header);
+      let j=i;
+      if(headings)while(j<lines.length && header.test(lines[j]))j++;
+      if(!servers.has(j)){
+        const line=lines[i++];
+        plain.push(line);
+        html.push('<div style="white-space:pre-wrap;overflow-wrap:anywhere">'+(escape(line)||'<br>')+'</div>');
+        continue;
+      }
+      const rows=headings?[headings.slice(1)]:[];
+      while(servers.has(j))rows.push(servers.get(j++));
+      i=j;
+      const widths=[0,0,0];
+      for(const cells of rows)widths.forEach((width,k)=>widths[k]=Math.max(width,cells[k].length));
+      html.push('<table border="0" cellpadding="0" cellspacing="0" style="border-collapse:collapse;width:auto;min-width:0;text-align:left">');
+      rows.forEach((cells,index)=>{
+        plain.push(cells.map((v,k)=>k===3?v:v.padEnd(widths[k]+3)).join('').trimEnd());
+        const heading=headings && index===0;
+        const tag=heading?'th':'td';
+        const style=font+'border:0;background:#fff;padding:1pt 16pt 1pt 0;text-align:left;vertical-align:top;'+(heading?'font-weight:bold;':'');
+        html.push('<tr>'+cells.map((v,k)=>'<'+tag+(heading?' scope="col"':'')+' style="'+style+(k<3?'white-space:nowrap;':'white-space:normal;')+'">'+escape(v)+'</'+tag+'>').join('')+'</tr>');
+      });
+      html.push('</table>');
+    }
+    return {alignedText:plain.join(eol),html:'<div lang="pt-BR" style="'+font+'">'+html.join('')+'</div>'};
+  }
+
   function invitation(raw,rows,options={}){
     if(options.visa || rows.some(r=>/\b(?:visa|hyperativa|hiperativa)\b/i.test(r.client)||/^visa\d/i.test(r.query)))
       return email(rows,{visa:true});
     const body=bodyFrom(raw),source=extract(raw),eol=body.includes('\r\n')?'\r\n':'\n';
-    const input=body.split(/\r?\n/),lines=[],seen=new Map(),byHost=new Map();
+    const input=body.split(/\r?\n/),lines=[],servers=new Map(),seen=new Map(),byHost=new Map();
     const short=name=>name.toLowerCase().split('.')[0];
     for(const row of rows){
       byHost.set(short(row.name),row);
@@ -155,11 +205,11 @@
       if(variants.has(signature)){removed++;continue;}
       if(variants.size)review=true;
       variants.add(signature);
+      const cells=serverCells(line);
+      if(cells)servers.set(lines.length,cells);
       lines.push(line);
     }
-    const plain=lines.join(eol);
-    const escaped=plain.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\r?\n/g,'<br>');
-    return {text:plain,html:'<div lang="pt-BR" style="white-space:pre-wrap;overflow-wrap:anywhere;font:11pt Calibri,Arial,sans-serif;color:#000">'+escaped+'</div>',review,removed,visa:false};
+    return {text:lines.join(eol),...formatBody(lines,servers,eol),review,removed,visa:false};
   }
 
   function email(rows, options={}) {

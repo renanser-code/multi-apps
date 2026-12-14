@@ -167,3 +167,25 @@ test('copying from a markdown message unwraps line breaks and preserves the gree
   const raw='Assunto: Teste\\\nOlá, pessoal!\\\n\\\n\\- Exemplo\\\n&#x20;\\\n\\=== CONTATOS\nTelefone: 0000\nRodapé';
   assert.equal(gmud.invitation(raw,[]).text,'Olá, pessoal!\n\n- Exemplo\n \n=== CONTATOS\nTelefone: 0000');
 });
+
+test('server lists align independently after correction, including repeated headers and wrapped rows',()=>{
+  const header='HOSTNAME:\u2002\u2002IP:\tSO:   OBS:';
+  const raw=['Olá, pessoal!',header,header,'VM-01 192.0.2.5 WIN/2019 Via Storage & <teste>',
+    'VM-02','192.0.2.121 Windows Server 2019','Via Backup','3ª ETAPA','Texto original',header,'VM-03 192.0.2.4 WIN/2019 Via Storage'].join('\n');
+  const records=verified(raw);
+  Object.assign(records[0],{name:'VM-CORRECTED-001',correctedFrom:['VM-01']});
+  const draft=gmud.invitation(raw,records);
+  assert.equal(draft.html.match(/<table /g).length,2);
+  assert.equal(draft.html.match(/<th /g).length,8);
+  assert.equal(draft.html.match(/<td /g).length,12);
+  assert(draft.html.includes('Via Storage &amp; &lt;teste&gt;'));
+  const [,heading,first,second,stage,prose]=draft.alignedText.split('\n');
+  assert.equal(stage,'3ª ETAPA');
+  assert.equal(prose,'Texto original');
+  assert(first.startsWith('VM-CORRECTED-001'));
+  for(const line of [first,second]){
+    assert.equal(line.indexOf('192.'),heading.indexOf('IP:'));
+    assert.equal(line.indexOf('WIN/'),heading.indexOf('SO:'));
+    assert.equal(line.indexOf('Via'),heading.indexOf('OBS:'));
+  }
+});

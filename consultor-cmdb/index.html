@@ -24,7 +24,7 @@
 <footer>Consulta de inventário · sem alteração no CMDB ou execução de patches</footer>
 <dialog id="emailDialog" class="email-dialog" aria-labelledby="emailHeading"><div class="email-heading"><h2 id="emailHeading">Corpo do e-mail</h2><button id="closeEmail">Fechar</button></div><div id="emailPreview" class="email-preview"></div><div class="buttons"><button id="copyEmail">Copiar texto</button><button id="copyEmailRich" class="primary">Copiar formatado</button></div><p id="emailFeedback" role="status"></p></dialog>
 <script src="../scripts/vendor/sheetjs-0.20.3.min.js"></script>
-<script src="gmud.js?v=20261214-corpo3"></script>
+<script src="gmud.js?v=20261214-colunas4"></script>
 <script>
 // CORE-BEGIN
 const CmdbCore = (() => {
@@ -370,8 +370,8 @@ function refreshDraft(){
 $('closeEmail').addEventListener('click',()=>$('emailDialog').close());
 
 
-$('copyEmail').addEventListener('click',async()=>{await copy(emailDraft.text);$('emailFeedback').textContent=$('feedback').textContent;});
-$('copyEmailRich').addEventListener('click',async()=>{try{if(!navigator.clipboard?.write||!window.ClipboardItem)throw Error();await navigator.clipboard.write([new ClipboardItem({'text/html':new Blob([emailDraft.html],{type:'text/html'}),'text/plain':new Blob([emailDraft.text],{type:'text/plain'})})]);$('emailFeedback').textContent='Copiado com formatação.';}catch{await copy(emailDraft.text);$('emailFeedback').textContent=$('feedback').textContent==='Copiado.'?'Copiado como texto simples.':$('feedback').textContent;}});
+$('copyEmail').addEventListener('click',async()=>{await copy(emailDraft.alignedText ?? emailDraft.text);$('emailFeedback').textContent=$('feedback').textContent;});
+$('copyEmailRich').addEventListener('click',async()=>{try{if(!navigator.clipboard?.write||!window.ClipboardItem)throw Error();await navigator.clipboard.write([new ClipboardItem({'text/html':new Blob([emailDraft.html],{type:'text/html'}),'text/plain':new Blob([emailDraft.alignedText ?? emailDraft.text],{type:'text/plain'})})]);$('emailFeedback').textContent='Copiado com formatação.';}catch{await copy(emailDraft.alignedText ?? emailDraft.text);$('emailFeedback').textContent=$('feedback').textContent==='Copiado.'?'Copiado como texto simples.':$('feedback').textContent;}});
 for(const id of ['hosts','gmudMail'])$(id).addEventListener('input',()=>{activeGmud=null;lastNames=[];resetResult();notice();$('gmudNumber').textContent='Não informada';$('duplicates').textContent='0';});
 for(const id of ['lookupTab','gmudTab'])$(id).addEventListener('keydown',event=>{if(['ArrowLeft','ArrowRight','Home','End'].includes(event.key)){event.preventDefault();setMode(event.key==='Home'?'lookup':event.key==='End'?'gmud':mode==='gmud'?'lookup':'gmud');$(mode+'Tab').focus();}});
 $('copyOriginal').addEventListener('click',()=>{const names=new Set(visibleRows().flatMap(r=>[r.query,r.name,...r.correctedFrom].map(name=>name.toLowerCase())));copy(activeGmud.entries.filter(e=>names.has(e.name.toLowerCase())).map(e=>`${e.name} | IP GMUD: ${e.ips.join(' | ')||'Não informado'} | SO GMUD: ${e.systems.join(' | ')||'Não informado'}`).join('\n'));});

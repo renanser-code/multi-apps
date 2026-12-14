@@ -42,3 +42,5 @@ Para reabrir a versao anterior, use a copia local completa em backups/pre-confer
 Cole o convite em Conferir GMUD e clique em Gerar e-mail. A cópia simples ou formatada contém o corpo da saudação até o último telefone dos contatos, sem cabeçalhos ou rodapé do Teams. Uma lista avulsa permanece uma lista.
 
 A ferramenta corrige hostname, IP e SO confirmados em cada etapa e na lista completa. Linhas equivalentes da mesma etapa são consolidadas. Os avisos ficam fora do corpo. A geração funciona mesmo sem API ou planilha e preserva dados sem confirmação. Para VISA, a saída continua limitada ao resumo sem identificadores.
+
+Use **Copiar formatado** para manter as colunas de hostname, IP, SO e observações alinhadas no Outlook. **Copiar texto** usa espaços para alinhar as colunas em fontes monoespaçadas.
