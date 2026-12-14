@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "documentId": "2026-Dec",
   "documentTitle": "Windows Server Monthly Security Cumulative Updates",
-  "generatedAt": "2026-12-14T10:46:03.918Z",
+  "generatedAt": "2026-12-14T13:45:02.550Z",
   "sourceUrl": "https://learn.microsoft.com/en-us/windows/release-health/windows-server-release-info",
   "catalog": {
     "10": {
@@ -31,14 +31,14 @@
     }
   },
   "sync": {
-    "status": "success",
-    "lastAttemptAt": "2026-12-14T10:46:03.918Z",
-    "lastSuccessfulAt": "2026-12-14T10:46:03.918Z",
+    "status": "degraded",
+    "lastAttemptAt": "2026-12-14T13:45:02.550Z",
+    "lastSuccessfulAt": "2026-12-14T13:45:02.550Z",
     "lastCompleteSuccessAt": "2026-12-14T10:46:03.918Z",
     "checks": [
       {
         "source": "Microsoft release history",
-        "ok": true
+        "ok": false
       },
       {
         "source": "MSRC publications",
@@ -89,7 +89,12 @@
         "ok": true
       }
     ],
-    "errors": []
+    "errors": [
+      {
+        "source": "Microsoft release history",
+        "message": "https://learn.microsoft.com/en-us/windows/release-health/windows-server-release-info: HTTP 429"
+      }
+    ]
   },
   "history": [
     {
@@ -190,7 +195,9 @@
       "releaseDate": "2026-11-13",
       "build": "26100.33828",
       "sourceUrl": "https://support.microsoft.com/help/5136489",
-      "name": "Windows Server 2025 Cumulative Update Out-of-Band (2026-11-13)"
+      "name": "Windows Server 2025 Cumulative Update (2026-11-13)",
+      "needsOobVerification": true,
+      "updateId": "8e961bf2-cf78-410f-b4c2-9ffec78af719"
     },
     {
       "kb": "KB5136487",
@@ -200,7 +207,9 @@
       "releaseDate": "2026-11-13",
       "build": "20348.5873",
       "sourceUrl": "https://support.microsoft.com/help/5136487",
-      "name": "Windows Server 2022 Cumulative Update Out-of-Band (2026-11-13)"
+      "name": "Windows Server 2022 Cumulative Update (2026-11-13)",
+      "needsOobVerification": true,
+      "updateId": "6b53cc24-c58b-4e8c-9c38-faf2f0a59ece"
     },
     {
       "kb": "KB5136490",
@@ -210,7 +219,9 @@
       "releaseDate": "2026-11-13",
       "build": "17763.9488",
       "sourceUrl": "https://support.microsoft.com/help/5136490",
-      "name": "Windows Server 2019 Cumulative Update Out-of-Band (2026-11-13)"
+      "name": "Windows Server 2019 Cumulative Update (2026-11-13)",
+      "needsOobVerification": true,
+      "updateId": "1c93fda7-d0c4-4b62-9600-88c344124247"
     },
     {
       "kb": "KB5120233",
