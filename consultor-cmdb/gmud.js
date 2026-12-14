@@ -17,7 +17,8 @@
   function extract(raw) {
     const entries=new Map(), locations=new Map();
     let table=false, section=0, index=-1;
-    for(const original of String(raw || '').split(/\r?\n/)) {
+    const input=String(raw || '').split(/\r?\n/);
+    for(const original of input) {
       index++;
       const line=text(original).replace(/\\/g,'').replace(/\*\*/g,'').trim().replace(/^[-*]\s+/, '');
       if(!line)continue;
@@ -27,13 +28,21 @@
       if(/https?:\/\/|@|\b\d{2}\/\d{2}\/\d{4}\b/.test(line) && !ips(line).length)continue;
       const name=line.match(/^([a-z][a-z0-9_.-]{1,252})(?=\s|$)/i)?.[1];
       if(!name || /^(?:senhores|ola|tudo|hostname|ip|so|obs|email|telefone|gmud|kb\d+|patch|atualizacao|aprovacao|snapshot|snapshot[s]?|via|finalizada|reiniciar|validar|enviar|abrir|orquestrar|garantir|colocar|voltar|informar|agendar|agendem|cancelar|tirar|criar|acompanhar|para|as|os|ic[s]?)$/i.test(name))continue;
-      const addresses=ips(line), description=os(line.slice(name.length));
+      const next=text(input[index+1]).trim();
+      const split=line===name && /^(?:\d{1,3}\.){3}\d{1,3}(?:\s|$)/.test(next);
+      const addresses=ips(split?next:line);
+      const description=os(split?next:line.slice(name.length));
+      let end=index;
+      if(split){
+        end++;
+        if(/^via\s/i.test(text(input[end+1]).trim()))end++;
+      }
       const standalone=line===name && (/[\d]/.test(name)||name.includes('-')||name.includes('.'));
-      if(!table && !standalone && !(addresses.length && description))continue;
-      if(!table && standalone && !/\d/.test(name))continue;
+      if(!table && !standalone && !addresses.length)continue;
+      if(!table && !split && standalone && !/\d/.test(name))continue;
       if(!table && !standalone && !/[\d.-]/.test(name))continue;
       const key=name.replace(/\.$/,'').toLowerCase();
-      locations.set(index,{key,section,addresses});
+      locations.set(index,{key,section,addresses,end});
       if(!entries.has(key))entries.set(key,{name:name.replace(/\.$/,'').toUpperCase(),ips:[],systems:[],occurrences:0});
       const entry=entries.get(key);entry.occurrences++;
       entry.ips=[...new Set([...entry.ips,...addresses])];
@@ -72,64 +81,49 @@
     const source=extract(raw);
     const short=name=>name.toLowerCase().split('.')[0];
     const byHost=new Map(rows.map(row=>[short(row.name),row]));
-    const addresses=new Set(rows.map(row=>row.ip));
-    if(!rows.length || byHost.size!==rows.length || addresses.size!==rows.length)
-      throw Error('Revise os IPs e hostnames repetidos.');
-    const confirmed=new Set();
-    for(const entry of source.entries){
-      const row=byHost.get(short(entry.name));
-      if(!row || !row.ip || row.missing || row.ambiguous ||
-         (entry.name.includes('.') && entry.name.toLowerCase()!==row.name.toLowerCase()) ||
-         entry.ips.some(ip=>ip!==row.ip)) throw Error('Revise o cadastro de '+entry.name+'.');
-      confirmed.add(row);
-    }
-    if(confirmed.size!==rows.length)throw Error('Consulte novamente o texto atualizado.');
     const draft=email(rows,options);
     if(draft.visa)return draft;
-
-    const lines=[], seen=new Map();
-    let removed=0;
-    String(raw).split(/\r?\n/).forEach((line,i)=>{
+    const input=String(raw).split(/\r?\n/), lines=[], seen=new Map(), owners=new Map();
+    let removed=0, review=!rows.length || rows.some(r=>r.missing || r.ambiguous || r.warnings?.length);
+    for(let i=0;i<input.length;i++){
       const location=source.locations.get(i);
-      if(!location){
-        if(ips(line).length && !/https?:\/\//i.test(line))
-          throw Error('Confira o IP na linha '+(i+1)+' do convite.');
-        lines.push(line);return;
-      }
+      if(!location){lines.push(input[i]);continue;}
       const host=short(location.key), row=byHost.get(host);
-      const written=line.match(/\b(?:\d{1,3}\.){3}\d{1,3}\b/g)||[];
-      if(written.some(ip=>ip!==row.ip))throw Error('Confira o IP de '+row.name+'.');
-      if(written.length>1){
-        let first=true;
-        line=line.replace(/\b(?:\d{1,3}\.){3}\d{1,3}\b/g,ip=>{
-          if(!first)return '';
-          first=false;return ip;
-        });
-      }
       const id=location.section+'|'+host;
+      let line=input.slice(i,location.end+1).join('\n');
+      i=location.end;
+      if(!row || !row.ip || location.addresses.some(ip=>ip!==row.ip))review=true;
+      const note=text(line).trim().replace(/^[-*]\s+/,'').replace(/^\S+/,'')
+        .replace(/\b(?:\d{1,3}\.){3}\d{1,3}\b/g,'').replace(/\s+/g,' ').trim();
       if(seen.has(id)){
         const previous=seen.get(id);
-        if(previous.description!==description(line,location))
-          throw Error('Confira as informações repetidas de '+row.name+' na mesma etapa.');
-        removed++;return;
+        if(note && !previous.notes.has(note.toLowerCase())){
+          lines[previous.at]+=' | '+note;
+          previous.notes.add(note.toLowerCase());
+          review=true;
+        }
+        removed++;continue;
       }
-      seen.set(id,{description:description(line,location)});
-      if(!location.addresses.length){
+      seen.set(id,{at:lines.length,notes:new Set([note.toLowerCase()])});
+      if(!location.addresses.length && row?.ip && !row.missing && !row.ambiguous){
         const start=line.toLowerCase().indexOf(location.key);
-        if(start<0)throw Error('Confira a linha '+(i+1)+' do convite.');
-        const end=start+location.key.length;
-        line=line.slice(0,end)+'    '+row.ip+line.slice(end);
+        if(start>=0){
+          const end=start+location.key.length;
+          line=line.slice(0,end)+'    '+row.ip+line.slice(end);
+        }
       }
+      line=line.replace(/\b(?:\d{1,3}\.){3}\d{1,3}\b/g,ip=>{
+        const pair=location.section+'|'+ip;
+        if(!owners.has(pair)){owners.set(pair,host);return ip;}
+        if(owners.get(pair)===host)return '';
+        review=true;return '[IP em revisão]';
+      });
       lines.push(line);
-    });
-    function description(line,location){
-      return text(line).trim().replace(/^[-*]\s+/,'').replace(/^\S+/,'')
-        .replace(location.addresses[0]||'','').replace(/\s+/g,' ').trim().toLowerCase();
     }
     const plain=lines.join(String(raw).includes('\r\n')?'\r\n':'\n');
     const html=lines.map(line=>line.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
       .replace(/\t/g,'&emsp;&emsp;').replace(/ {2,}/g,s=>'&nbsp;'.repeat(s.length))).join('<br>');
-    return {...draft,removed,text:plain,
+    return {...draft,removed,review,text:plain,
       subject:String(options.name||'').trim() || (source.number?'GMUD '+source.number:'GMUD DE ATUALIZAÇÕES PATCHES DE SEGURANÇA'),
       html:'<div lang="pt-BR" style="font-family:Calibri,Arial,sans-serif;font-size:11pt;line-height:1.4;color:#111;overflow-wrap:anywhere">'+html+'</div>'};
   }

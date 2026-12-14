@@ -39,12 +39,12 @@ test('duplicates in either source cannot be resolved by power state or domain',(
     }
   }
 });
-test('missing and incomplete records are reported outside the export',()=>{
+test('missing and incomplete records remain available for review and export',()=>{
   const r=query('REDIS-01 ABSENT01 VM-NOIP');
   assert.equal(r.found,1);assert.equal(r.missing,1);assert.equal(r.ambiguous,1);
-  assert(!core.csv(r.rows).includes('VM-NOIP'));
+  assert(core.csv(r.rows).includes('VM-NOIP'));assert.equal(r.rows.length,3);
 });
-test('conflicting input excludes both claims',()=>{
+test('conflicting input remains unconfirmed',()=>{
   for(const line of ['VM01 192.0.2.5','VM02 192.0.2.4'])
     assert.equal(query('VM01 192.0.2.4\n'+line,single,single).found,0);
 });
@@ -84,4 +84,18 @@ test('only identical VM identities with the same UUID may share registration row
   const other={...vm,ServerUUID:'uuid-b'};
   assert.equal(query('VM01',same,inventory(other)).found,0);
   assert.equal(query('VM01',inventory(vm,other),same).found,0);
+});
+
+test('Excel and API can be used independently, and neither is required for output',()=>{
+  const input='VM01\n192.0.2.4  WIN/2019\nVia Commvault\nVM01 192.0.2.4';
+  for(const [api,excel] of [[single,null],[null,single],[null,null]]){
+    const result=query(input,api,excel);
+    assert.equal(result.found,api||excel?1:0);
+    assert.equal(result.rows.length,1);
+    assert.equal(result.rows[0].ip,'192.0.2.4');
+  }
+  const mismatch=query(input,single,inventory({...vm1,IP:'192.0.2.5'}));
+  assert.equal(mismatch.found,0);
+  assert.equal(mismatch.rows.length,1);
+  assert(mismatch.issues.length);
 });

@@ -1,17 +1,17 @@
 # Consultor CMDB
 
-Projeto independente do gerador Tanium. Abra `index.html` no navegador, carregue o Excel do CMDB, informe hostname, IPv4 ou o par por linha e clique em Consultar VMs. O primeiro acesso carrega a API ClaraHub; consultas seguintes utilizam o indice em memoria da aba.
+Projeto independente do gerador Tanium. Abra `index.html` no navegador, informe hostname, IPv4 ou o par por linha e clique em Consultar VMs. O primeiro acesso carrega a API ClaraHub; consultas seguintes utilizam o indice em memoria da aba.
 
 ## Comportamento
 
 - Retorna hostname, IP, cliente, estado e sistema operacional.
 - Nomes curtos usam correspondencia exata do hostname sem dominio. FQDNs exigem dominio exato.
-- A API e o Excel devem confirmar o mesmo par único de hostname e IP. Repetições da mesma consulta aparecem uma vez. Conflitos ficam fora da tabela e das exportações.
+- O Excel servers-data.xlsx usado pelo Gerador Tanium é opcional. A consulta compara hostname e IPv4 nas fontes disponíveis. Sem inventário, a lista recebida continua disponível como entrada sem validação. Conflitos aparecem para revisão.
 - Copia de IPs, copia dos resultados e CSV respeitam os filtros visiveis.
 - Dados permanecem apenas na memoria da aba. Nao utiliza armazenamento local nem proxy externo.
 - Erros de conexao invalidam a base anterior; a API tem timeout e tentativas limitadas.
 - Importacao JSON local aceita o formato oficial de lista de registros com HostName, IP, Customer, SO e Status.
-- A consulta depende de acesso autorizado a API, conectividade e CORS. Nao altera o CMDB nem executa patches.
+- O acesso à API depende de conectividade e CORS. Nao altera o CMDB nem executa patches.
 
 ## Testes
 
@@ -37,8 +37,8 @@ Para reabrir a versao anterior, use a copia local completa em backups/pre-confer
 
 ## Convite revisado
 
-Em Conferir GMUD, cole o convite original e carregue a planilha. Confira o resultado da consulta à API e clique em Gerar e-mail. Os filtros visuais não reduzem o escopo do convite. O campo Nome completo da GMUD define o assunto. É possível copiar o texto simples ou formatado para o Outlook.
+Em Conferir GMUD, cole o convite original. Se desejar, importe a planilha. Confira o resultado da consulta à API e clique em Gerar e-mail. Os filtros visuais não reduzem o escopo do convite. O campo Nome completo da GMUD define o assunto. É possível copiar o texto simples ou formatado para o Outlook.
 
-Cada VM precisa ter IP e hostname confirmados nas duas fontes. Cadastros repetidos com o mesmo UUID e os mesmos dados de identificação, cliente, SO e estado são consolidados. Conflitos de identidade impedem a geração. O texto de entrada permanece intacto. Revise também os avisos de SO e estado antes de compartilhar.
+O rascunho fica disponível mesmo sem API ou Excel. Cadastros repetidos com o mesmo UUID e os mesmos dados de identificação, cliente, SO e estado são consolidados. Conflitos de identidade geram avisos. Revise os dados antes do envio. O texto de entrada permanece intacto. Revise também os avisos de SO e estado antes de compartilhar.
 
 O convite mantém o cronograma, os contatos e os dados de acesso à reunião. Confira os destinatários antes de compartilhar. A mesma VM pode constar em etapas distintas. Na mesma etapa, linhas equivalentes são consolidadas e descrições conflitantes exigem revisão. Para VISA, continua valendo o resumo sem hostnames e IPs.

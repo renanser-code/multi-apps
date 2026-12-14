@@ -88,11 +88,12 @@ test('invitation keeps separate stages, contacts and notes, consolidating within
   assert.equal(draft.subject,'GMUD 123');
   assert(!draft.html.includes('Resumo da conferência'));
 });
-test('partial results, different notes and inconsistent addresses block the draft',()=>{
+test('partial results, different notes and inconsistent addresses still produce a draft',()=>{
   const records=verified(mail);
-  assert.throws(()=>gmud.invitation(mail,records.slice(1)));
-  assert.throws(()=>gmud.invitation(mail.replace(rows[0],rows[0]+'\n'+rows[0]+' extra'),records));
-  assert.throws(()=>gmud.invitation(mail.replace('192.0.2.1','192.0.2.99'),records));
+  assert.equal(gmud.invitation(mail,records.slice(1)).text,mail);
+  const draft=gmud.invitation(mail.replace(rows[0],rows[0]+'\n'+rows[0]+' extra'),records);
+  assert(draft.text.includes('extra'));assert(draft.review);
+  assert(gmud.invitation(mail.replace('192.0.2.1','192.0.2.99'),records).review);
 });
 test('escaped invitation preserves text, includes missing confirmed IP and respects VISA privacy',()=>{
   const raw='<img src=x>\r\nHOSTNAME: IP: SO:\r\nAPPTEST01';
@@ -103,4 +104,14 @@ test('escaped invitation preserves text, includes missing confirmed IP and respe
   assert.equal(draft.text,raw+'    192.0.2.1');
   const summary=gmud.invitation(raw,records,{visa:true});
   assert(!/APPTEST01|192\.0\.2\.1|src=x/.test(summary.text+summary.html));
+});
+
+test('multiline input survives without CMDB, removing only repeated blocks',()=>{
+  const block='VM-DEMO01\n192.0.2.5 WIN/2019\nVia Commvault';
+  const input=block+'\n'+block;
+  assert.deepEqual(gmud.extract(input).entries[0].ips,['192.0.2.5']);
+  const draft=gmud.invitation(input,[]);
+  assert.equal(draft.text,block);
+  assert(draft.review);
+  assert.equal(gmud.invitation('Olá, pessoal!',[]).text,'Olá, pessoal!');
 });
