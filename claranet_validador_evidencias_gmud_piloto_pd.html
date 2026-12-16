@@ -209,10 +209,11 @@
     .schedule-form input.raw-dt.invalid { border-color: #f87171; color: #fca5a5; }
     /* Parsed field tag styles */
     .parsed-field { background: #020617; border: 1px solid #334155; border-radius: 8px; padding: 8px 12px; font-size: 13px; color: #a5b4fc; font-family: Consolas, monospace; margin-top: 5px; min-height: 30px; word-break: break-all; }
-    .parsed-section { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 12px; }
+    .parsed-section { display: grid; grid-template-columns: minmax(0, 2fr) repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 12px; }
     @media(max-width:700px){ .parsed-section{grid-template-columns:1fr;} }
     .extract-label { font-size: 12px; font-weight: 700; color: #94a3b8; text-transform: uppercase; letter-spacing: 0.05em; }
     .extract-block { display: flex; flex-direction: column; gap: 4px; }
+    .email-sel-row > span { min-width: 0; overflow-wrap: anywhere; }
     .closure-form { display:grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; margin-top: 12px; }
     .closure-form div { display:flex; flex-direction: column; }
     .closure-form input, .closure-form select {
@@ -225,7 +226,8 @@
     .closure-file-item { display:flex; justify-content:space-between; gap:12px; padding:6px 0; border-bottom:1px solid #1f2937; }
     .closure-file-item:last-child { border-bottom:0; }
     @media (max-width:1100px){
-      .workflow-grid,.communication-grid,.regex-grid{grid-template-columns:1fr;}
+      .communication-grid,.regex-grid{grid-template-columns:1fr;}
+      .workflow-grid{grid-template-columns:minmax(0,1fr);}
       .communication-left .regex-grid{grid-template-rows:none;}
       .workflow-grid > .cmdb-section,.communication-grid > .result-box{height:auto;}
       .operations-summary{grid-template-columns:repeat(4,minmax(90px,1fr));}
@@ -412,6 +414,10 @@
             <div class="extract-block">
               <span class="extract-label">Data / Hora de Início</span>
               <div class="parsed-field" id="previewDatetime">-</div>
+            </div>
+            <div class="extract-block">
+              <span class="extract-label">Data / Hora de Fim</span>
+              <div class="parsed-field" id="previewEndDatetime" title="Fim previsto no convite da GMUD">-</div>
             </div>
           </div>
 
@@ -5476,6 +5482,7 @@ function parseGmudEmail() {
   let gmudNum = "";
   let schedDate = "";
   let schedTime = "";
+  let endDateTime = null;
   let serverLines = [];
 
   // 1. Extract GMUD number - tries common patterns
@@ -5520,19 +5527,37 @@ function parseGmudEmail() {
   const nextLine = lines[lines.indexOf(heading) + 1];
   const agendaLine = nextLine && /^(?:seg(?:unda)?|ter(?:[çc]a)?|qua(?:rta)?|qui(?:nta)?|sex(?:ta)?|s[áa]b(?:ado)?|dom(?:ingo)?)(?:-feira)?\.?\s*,/i.test(nextLine)
     ? nextLine : "";
-  for (const source of headingTitle && agendaLine ? [agendaLine, raw] : [raw]) {
+  function readDateTime(source, atStart = false) {
     for (const { re, build } of dateTimePatterns) {
       const m = source.match(re);
-      if (!m) continue;
+      if (!m || (atStart && m.index !== 0)) continue;
       const dt = build(m);
       const parsed = new Date(dt.date);
       if (!Number.isFinite(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== dt.date
         || !/^([01]\d|2[0-3]):[0-5]\d$/.test(dt.time)) continue;
-      schedDate = dt.date;
-      schedTime = dt.time;
-      break;
+      return { ...dt, rest: source.slice(m.index + m[0].length) };
     }
-    if (schedDate) break;
+    return null;
+  }
+  for (const source of headingTitle && agendaLine ? [agendaLine, raw] : [raw]) {
+    const start = readDateTime(source);
+    if (!start) continue;
+    schedDate = start.date;
+    schedTime = start.time;
+    const range = start.rest.match(/^[ \t]*(?:(?:a|até|às|as|to)(?=[ \t])|[-\u2013\u2014])[ \t]*([^\r\n]+)/i);
+    if (range) {
+      const end = range[1].trim().replace(/^[\p{L}.\-]+\s*,\s*/u, "");
+      endDateTime = readDateTime(end, true);
+      const timeOnly = end.match(/^([01]?\d|2[0-3]):([0-5]\d)\b(?!\s*[\/:\d])/);
+      if (!endDateTime && timeOnly) {
+        const time = timeOnly[1].padStart(2, "0") + ":" + timeOnly[2];
+        const day = new Date(schedDate);
+        if (time < schedTime) day.setUTCDate(day.getUTCDate() + 1);
+        endDateTime = { date: day.toISOString().slice(0, 10), time };
+      }
+      if (endDateTime && endDateTime.date + endDateTime.time < schedDate + schedTime) endDateTime = null;
+    }
+    break;
   }
 
   // 3. Extract ALL email addresses from the ENTIRE text
@@ -5596,6 +5621,7 @@ function parseGmudEmail() {
   // Show parsed preview
   document.getElementById("previewGmud").textContent = getFullGmudName() || gmudNum || "(não encontrado)";
   document.getElementById("previewDatetime").textContent = schedDate && schedTime ? `${schedDate.split('-').reverse().join('/')} às ${schedTime}` : "(não encontrado)";
+  document.getElementById("previewEndDatetime").textContent = endDateTime ? `${endDateTime.date.split('-').reverse().join('/')} às ${endDateTime.time}` : "(não encontrado)";
   document.getElementById("previewServers").textContent = serverLines.join("\n") || "(nenhum servidor detectado)";
   document.getElementById("parsedPreview").style.display = "block";
 

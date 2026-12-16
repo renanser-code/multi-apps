@@ -570,7 +570,7 @@ test("subject ending with the GMUD number keeps the full activity name in both e
   assert.equal(b.read('extractFullGmudName("OUTRO CLIENTE | SEGURANÇA | GMUD 1266", "1265")'),"");
 });
 
-test("Outlook invitation uses the main GMUD and the first time of an overnight range", () => {
+test("Outlook invitation displays the main GMUD start and end of an overnight range", () => {
   const b = browser(true);
   b.element("gmudEmailRaw").value = [
     "CLIENTE EXEMPLO | ATUALIZAÇÕES DE SEGURANÇA - GMUD 1111 \uE508",
@@ -589,11 +589,31 @@ test("Outlook invitation uses the main GMUD and the first time of an overnight r
   assert.equal(b.element("schedDate").value, "2026-12-09");
   assert.equal(b.element("schedTime").value, "19:00");
   assert.equal(b.element("previewDatetime").textContent, "09/12/2026 às 19:00");
+  assert.equal(b.element("previewEndDatetime").textContent, "10/12/2026 às 03:30");
   assert.match(b.element("previewServers").textContent, /VM-APP01/);
   assert(!b.element("previewServers").textContent.includes("GRUPO-NOC"));
   assert(b.element("emailText").innerHTML.includes(title));
   assert(b.element("closureEmailText").innerHTML.includes(title));
   assert(b.read("buildClosureReportHtml()").includes(title));
+});
+
+test("GMUD end preview handles time-only ranges and never reuses an unrelated date or previous end", () => {
+  const b = browser(true);
+  b.element("closureDate").value = "2026-12-28";
+  b.element("closureTime").value = "09:45";
+  const cases = [
+    ["Seg, 21/12/2026, 22:00 até 23:15", "21/12/2026 às 23:15"],
+    ["Qui, 31/12/2026, 22:00 - 01:15", "01/01/2027 às 01:15"],
+    ["Seg, 21/12/2026, 22:00 a Dom, 20/12/2026, 01:15", "(não encontrado)"],
+    ["Seg, 21/12/2026, 22:00\nOutra mudança: 22/12/2026 às 11:00", "(não encontrado)"]
+  ];
+  for (const [schedule, expected] of cases) {
+    b.element("gmudEmailRaw").value = "QA | ATUALIZAÇÕES DE SEGURANÇA - GMUD 1111\n" + schedule;
+    b.read("parseGmudEmail()");
+    assert.equal(b.element("previewEndDatetime").textContent, expected);
+    assert.equal(b.element("closureDate").value, "2026-12-28");
+    assert.equal(b.element("closureTime").value, "09:45");
+  }
 });
 
 test("optional GMUD title allows opening, closure and scheduling without inventing a title", () => {
