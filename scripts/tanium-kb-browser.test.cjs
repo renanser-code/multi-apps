@@ -220,7 +220,7 @@ test("ambiguous hostnames can be recovered by the alternate OCR model without ac
       return {data:{text:(alternate?"VM-APP06":"VM-APP0G")+" Complete, All Patches Applied"}};
     };`);
   await b.read("analyzeClosureEvidenceStatus()");
-  assert.deepEqual(Array.from(b.context.passes, pass=>Array.from(pass)),[["contrast",6,false],["smooth",11,false],["color",6,true]]);
+  assert.deepEqual(Array.from(b.context.passes, pass=>Array.from(pass)),[["full",6,false],["smooth",11,false],["color",6,true]]);
   assert(b.read("getClosurePayload().allServersEvidencedSuccessfully"));
 });
 
@@ -230,6 +230,43 @@ test("one file hostname cannot borrow a status from a separate evidence file", (
   const context = b.read('getServerEvidenceContext(getClosureEvidenceText(), {name:"VM-APP01"}, [{name:"VM-APP01"}])');
   assert.equal(context,"VM-APP01");
   assert.equal(b.read(`inferClosureResultFromEvidenceContext(${JSON.stringify(context)})`), "");
+});
+
+test("Windows history correlates a distant console hostname with the installed KB in the GMUD window", async () => {
+  const b = browser(true);
+  b.element("input").value = "QA-WINDOWS01 WIN/2022";
+  b.element("schedDate").value = "2026-12-15";
+  b.element("closureDate").value = "2026-12-16";
+  b.context.historyText = [
+    "QA-WINDOWS01 Enforce US Keyboard Layout",
+    "Settings", "View update history", "Uninstall updates", "Recovery options",
+    "Update history", "Quality Updates (13)",
+    "Security Update for Windows (KB5143584)", "Successfully installed on 16/12/2026",
+    "Cumulative Update (KB5034129)", "Successfully installed on 16/01/2024"
+  ].join("\n");
+  b.read(`closureEvidenceFiles = [{type:"image/png",dataUrl:"source"}];
+    runTesseractRecognize = async () => ({data:{text:historyText}});`);
+  await b.read("analyzeClosureEvidenceStatus()");
+  assert.match(b.read("getClosurePayload().servers[0].result"), /KB5143584 instalado em 16\/12\/2026/);
+  const pdf = b.read("buildClosureReportHtml()");
+  assert.match(pdf, /QA-WINDOWS01[\s\S]*KB5143584 instalado/);
+  assert.doesNotMatch(pdf, /KB5034129|All Patches Applied/);
+  assert.equal(b.read("getClosurePayload().evidencedSuccessServers.length"), 1);
+});
+
+test("Windows update history does not infer a KB from another attachment, an old date, or an ambiguous capture", () => {
+  const b = browser(true);
+  b.element("closureDate").value = "2026-12-16";
+  b.context.hosts = [{ name:"QA-WINDOWS01" }, { name:"QA-WINDOWS02" }];
+  for (const sample of [
+    "QA-WINDOWS01\n\f\nView update history\nKB5143584\nSuccessfully installed on 16/12/2026",
+    "QA-WINDOWS01\nView update history\nKB5143584\nSuccessfully installed on 16/12/2025",
+    "QA-WINDOWS01\nQA-WINDOWS02\nView update history\nKB5143584\nSuccessfully installed on 16/12/2026",
+    "QA-WINDOWS01\nView update history\nKB5143584\nFailed to install on 16/12/2026"
+  ]) {
+    b.context.sample = sample;
+    assert.equal(b.read("collectWindowsUpdateEvidence(sample, hosts).size"), 0);
+  }
 });
 
 test("Incomplete is never interpreted as Complete or successful closure", () => {

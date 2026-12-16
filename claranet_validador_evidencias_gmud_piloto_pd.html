@@ -3704,17 +3704,72 @@ function inferClosureResultFromEvidenceContext(context) {
   return "";
 }
 
+function isWindowsUpdateHistoryTitle(line) {
+  return /^(?:view )?update history\b|^(?:exibir |ver )?historico de atualizacoes\b/.test(normalizeEvidenceText(line).trim());
+}
+
+function collectWindowsUpdateEvidence(evidenceText, servers) {
+  const end = document.getElementById("closureDate")?.value || "";
+  const start = document.getElementById("schedDate")?.value || end;
+  const byServer = new Map();
+  if (!start || !end || start > end) return byServer;
+  for (const capture of String(evidenceText || "").split("\f")) {
+    const rows = capture.split(/\r?\n/).map(line => normalizeEvidenceText(line).trim()).filter(Boolean);
+    const title = rows.findIndex(isWindowsUpdateHistoryTitle);
+    if (title < 1) continue;
+    // Match an exact hostname in the console header, not a KB or a hostname from another OCR pass.
+    const mentioned = servers.filter(server => textContainsAnyAlias(capture, getClosureServerAliases(server)));
+    if (mentioned.length !== 1) continue;
+    const server = mentioned[0];
+    const name = String(server.name || "").trim();
+    if (!name || isValidIp(name)) continue;
+    const aliases = [name, name.split(".")[0]];
+    const headerTokens = rows.slice(0, title).map(row =>
+      row.match(/^(?:(?:hostname|server|vm)\s*:\s*)?([a-z0-9][a-z0-9._-]*)/i)?.[1] || "");
+    if (!headerTokens.some(token => textContainsAnyAlias(token, aliases))) continue;
+    for (let i = title + 1; i < rows.length; i++) {
+      const ids = [...rows[i].matchAll(/\bkb\s*(\d{6,8})\b/g)];
+      if (ids.length !== 1) continue;
+      for (let j = i; j < Math.min(i + 4, rows.length); j++) {
+        if ((j !== i && /\bkb\s*\d{6,8}\b/.test(rows[j])) || /\b(?:failed to install|falha na instalacao)\b/.test(rows[j])) break;
+        const date = rows[j].match(/(?:successfully installed on|instalad[oa] com sucesso em)\s+(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})\b/);
+        if (!date) continue;
+        const [, day, month, year] = date;
+        const iso = `${year}-${month.padStart(2, "0")}-${day.padStart(2, "0")}`;
+        const time = Date.parse(iso);
+        if (Number.isFinite(time) && new Date(time).toISOString().slice(0, 10) === iso && iso >= start && iso <= end) {
+          const patches = byServer.get(server) || new Map();
+          const kb = "KB" + ids[0][1];
+          patches.set(kb + iso, `${kb} instalado em ${iso.slice(8)}/${iso.slice(5, 7)}/${year}`);
+          byServer.set(server, patches);
+        }
+        break;
+      }
+    }
+  }
+  return byServer;
+}
+
 function inferClosureResultFromEvidence(server, evidenceText, allServers) {
   return inferClosureResultFromEvidenceContext(getServerEvidenceContext(evidenceText, server, allServers));
 }
 
 function applyEvidenceResultsToServers(servers, evidenceText, observationText, evidenceState) {
-  const correlatedEvidenceText = enrichEvidenceTextWithFuzzyServerAliases(evidenceText, servers);
-  const hasEvidenceText = !!String(correlatedEvidenceText || "").trim();
+  const windowsUpdates = collectWindowsUpdateEvidence(evidenceText, servers);
+  const statusText = String(evidenceText || "").split("\f")
+    .filter(section => !section.split(/\r?\n/).some(isWindowsUpdateHistoryTitle)).join("\n\f\n");
+  const correlatedEvidenceText = enrichEvidenceTextWithFuzzyServerAliases(statusText, servers);
+  const hasEvidenceText = !!String(evidenceText || "").trim();
 
   return servers.map(server => {
     const evidenceContext = getServerEvidenceContext(correlatedEvidenceText, server, servers);
     const evidenceResult = inferClosureResultFromEvidenceContext(evidenceContext);
+    const patches = windowsUpdates.get(server);
+    if (patches?.size) {
+      const confirmed = !evidenceResult || evidenceResult === "Complete" || evidenceResult === "Complete, All Patches Applied";
+      return { ...server, result: `${[...patches.values()].join("; ")} (histórico do Windows Update)${confirmed ? "" : "; " + evidenceResult}`,
+        evidenceState: confirmed ? "evidenced" : "ocr_unmatched", windowsUpdateConfirmed: confirmed };
+    }
 
     if (evidenceResult === "Complete") {
       return { ...server, result: "Complete sem confirmacao de All Patches Applied; validar manualmente", evidenceState: "ocr_unmatched" };
@@ -4225,7 +4280,7 @@ function reconcileClosureInferenceWithScope(inference) {
   const reviewServers = servers.filter(server => !hasConfirmedClosureSuccess(server));
   if (reviewServers.length === 0) return {
     status: "Concluída com sucesso",
-    reason: `All Patches Applied confirmado para ${servers.length} de ${servers.length} VM(s) do escopo.`
+    reason: `Atualização evidenciada para ${servers.length} de ${servers.length} VM(s) do escopo.`
   };
   return {
     status: "Concluída com ressalvas",
@@ -4234,7 +4289,7 @@ function reconcileClosureInferenceWithScope(inference) {
 }
 
 function hasConfirmedClosureSuccess(server) {
-  return server.evidenceState === "evidenced" && server.result === "Complete, All Patches Applied";
+  return server.evidenceState === "evidenced" && (server.result === "Complete, All Patches Applied" || server.windowsUpdateConfirmed === true);
 }
 
 function getClosurePayload() {
@@ -4389,7 +4444,7 @@ function preprocessImageForOcr(source, variant = "contrast") {
       try {
         const imageWidth = Math.max(1, image.width || 1);
         const imageHeight = Math.max(1, image.height || 1);
-        const smooth = variant !== "contrast";
+        const smooth = variant !== "contrast" && variant !== "full";
         if (variant === "color") {
           const canvas = document.createElement("canvas");
           const scale = Math.min(1.5, 2800 / imageWidth, 2800 / imageHeight);
@@ -4411,7 +4466,7 @@ function preprocessImageForOcr(source, variant = "contrast") {
         let cropWidth = imageWidth;
         let cropHeight = imageHeight;
 
-        if (probeContext) {
+        if (probeContext && variant !== "full") {
           probeContext.drawImage(image, 0, 0, imageWidth, imageHeight);
           const probeData = probeContext.getImageData(0, 0, imageWidth, imageHeight).data;
           const cornerIndexes = [
@@ -4450,7 +4505,8 @@ function preprocessImageForOcr(source, variant = "contrast") {
           }
         }
 
-        const scale = Math.min(4, Math.max(2, 2800 / cropWidth, 1200 / cropHeight));
+        const scale = variant === "full" ? Math.min(2, 3400 / Math.max(imageWidth, imageHeight))
+          : Math.min(4, Math.max(2, 2800 / cropWidth, 1200 / cropHeight));
         const canvas = document.createElement("canvas");
         canvas.width = Math.max(1, Math.round(cropWidth * scale));
         canvas.height = Math.max(1, Math.round(cropHeight * scale));
@@ -4623,15 +4679,16 @@ async function runTesseractRecognize(source, progressCallback, pageMode = 6, alt
 }
 
 async function readEvidenceImageText(rawSource, progressCallback) {
-  const source = await preprocessImageForOcr(rawSource);
+  const source = await preprocessImageForOcr(rawSource, "full");
   const first = await runTesseractRecognize(source, progressCallback);
   let text = buildStructuredOcrText(first);
   const scope = getClosureServerItems(processInput());
   const fullyRead = () => {
+    const windowsUpdates = collectWindowsUpdateEvidence(text, scope);
     const correlated = enrichEvidenceTextWithFuzzyServerAliases(text, scope);
     return scope.length > 0 && scope.every(server => {
       const result = inferClosureResultFromEvidence(server, correlated, scope);
-      return result && result !== "Complete" && !result.includes("validar");
+      return windowsUpdates.has(server) || (result && result !== "Complete" && !result.includes("validar"));
     });
   };
   if (!fullyRead()) {
@@ -4960,6 +5017,9 @@ function buildClosureConclusion(payload) {
   }
 
   if (success) {
+    if (payload.servers.some(server => server.windowsUpdateConfirmed)) {
+      return `A GMUD ${escapeHtml(payload.gmudNumber)} foi concluída com sucesso. A atualização foi evidenciada para todos os servidores do escopo; consulte o resultado de cada VM na tabela abaixo.`;
+    }
     return `A GMUD ${escapeHtml(payload.gmudNumber)} foi executada conforme o planejamento aprovado e concluída com 100% de sucesso. Os servidores contemplados foram validados após a execução, sem falhas ou pendências de segurança identificadas. No console de gerenciamento, os deployments evidenciados apresentam Parent Status Complete e Status Complete, All Patches Applied. Não foram identificadas ações corretivas adicionais necessárias para o encerramento da mudança.`;
   }
 
@@ -5012,7 +5072,9 @@ function buildClosureReportHtml() {
   const evidenceValidationHtml = payload.evidenceFiles.length > 0
     ? `<h2>Validação das Evidências</h2>
     ${payload.claraReviewed ? "<p>Resultados transcritos com auxílio do ClaraGPT e conferidos pelo operador com os anexos originais.</p>" : ""}
-    <p><strong>${payload.evidencedSuccessServers.length} de ${payload.servers.length} servidor(es)</strong> foram identificados nas evidências com resultado de atualização concluída com sucesso.${payload.allServersEvidencedSuccessfully ? " Todo o escopo foi validado como Complete, All Patches Applied." : " Os demais itens permanecem detalhados abaixo para validação ou tratamento."}</p>`
+    <p><strong>${payload.evidencedSuccessServers.length} de ${payload.servers.length} servidor(es)</strong> foram identificados nas evidências com resultado de atualização concluída com sucesso.${payload.allServersEvidencedSuccessfully
+      ? (payload.servers.some(server => server.windowsUpdateConfirmed) ? " Todo o escopo tem evidência de atualização." : " Todo o escopo foi validado como Complete, All Patches Applied.")
+      : " Os demais itens permanecem detalhados abaixo para validação ou tratamento."}</p>`
     : "";
 
   return `<!DOCTYPE html>
