@@ -112,19 +112,22 @@ assert(html.includes('class="regex-grid"'), "resultados finais devem usar grade 
 assert(html.includes("grid-template-columns:repeat(2,minmax(0,1fr))"), "resultados gerais separados devem ter duas colunas em telas largas");
 assert(html.includes("align-items:stretch"), "paineis paralelos devem preencher toda a altura disponivel");
 assert(html.includes("grid-template-rows:repeat(2,minmax(0,1fr))"), "resultados da coluna esquerda devem preencher o espaco vertical");
-const requiredCcList = "noc@br.clara.net; henrique.urbaninho@claranet.com; filipe.evangelista@claranet.com; aliffe.santos@claranet.com";
+const requiredCcList = "noc@br.clara.net; henrique.urbaninho@claranet.com; filipe.evangelista@claranet.com; aliffe.santos@claranet.com; rafael.silva@claranet.com";
 getElement("schedGmud").value = "1234";
 getElement("schedGmudTitle").value = "GMUD 1234 - TEST | Atualizações de Segurança";
 assert(html.includes(`id="schedCc" value="${requiredCcList}"`), "campo Cc deve iniciar com todos os destinatarios obrigatorios");
 assert.strictEqual(vm.runInContext('ensureRequiredCc("")', sandbox), requiredCcList);
-assert.strictEqual(vm.runInContext('ensureRequiredCc("cliente@empresa.com; NOC@BR.CLARA.NET; RONALD.MAGALHAES@CLARANET.COM")', sandbox), `cliente@empresa.com; NOC@BR.CLARA.NET; henrique.urbaninho@claranet.com; filipe.evangelista@claranet.com; aliffe.santos@claranet.com`);
+assert.strictEqual(vm.runInContext('ensureRequiredCc("cliente@empresa.com; NOC@BR.CLARA.NET; RONALD.MAGALHAES@CLARANET.COM")', sandbox), `cliente@empresa.com; NOC@BR.CLARA.NET; ${requiredCcList.split("; ").slice(1).join("; ")}`);
 assert.strictEqual(vm.runInContext('getGmudRecipients("Ronald <ronald.magalhaes@claranet.com>; cliente@empresa.com").join("; ")', sandbox), "cliente@empresa.com");
 getElement("schedDate").value = "2026-10-04";
 getElement("schedTime").value = "23:00";
 getElement("schedCc").value = "";
+getElement("schedTo").value = "Cliente <cliente@example.com>; Henrique <HENRIQUE.KIM@HYPERATIVA.COM.BR>";
 const mandatoryCcScript = vm.runInContext("buildSchedulingScript()", sandbox);
 assert(mandatoryCcScript.includes(`$Mail.CC                   = '${requiredCcList}'`), "script do Outlook deve sempre copiar os destinatarios obrigatorios");
 assert.strictEqual(getElement("schedCc").value, requiredCcList, "geracao deve restaurar todos os destinatarios obrigatorios no campo Cc");
+assert.strictEqual(getElement("schedTo").value, "Cliente <cliente@example.com>");
+assert(!/henrique\.kim@hyperativa\.com\.br/i.test(mandatoryCcScript));
 
 const baseCatalog = {
   "2016": { kb: "KB0000001", name: "old 2016" },

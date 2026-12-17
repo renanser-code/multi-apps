@@ -5290,7 +5290,9 @@ function buildSchedulingScript() {
   const gmudNum    = document.getElementById("schedGmud").value.trim() || "XXX";
   const schedDate  = document.getElementById("schedDate").value;   // YYYY-MM-DD
   const schedTime  = document.getElementById("schedTime").value;   // HH:MM
-  const toAddr     = getGmudRecipients(document.getElementById("schedTo").value).join("; ");
+  const toField    = document.getElementById("schedTo");
+  const toAddr     = getGmudRecipients(toField.value).join("; ");
+  if (toField.value.split(/[;,]/).some(part => part.trim() && !isAllowedGmudRecipient(part))) toField.value = toAddr;
   const ccField    = document.getElementById("schedCc");
   const ccAddr     = ensureRequiredCc(ccField.value);
   ccField.value    = ccAddr;
@@ -5615,7 +5617,8 @@ function parseGmudEmail() {
     if (email.toLowerCase().includes('@claranet.com')) autoCc.push(email);
     else autoTo.push(email);
   });
-  if (autoTo.length) document.getElementById("schedTo").value = autoTo.join("; ");
+  const toField = document.getElementById("schedTo");
+  toField.value = (autoTo.length ? autoTo : getGmudRecipients(toField.value)).join("; ");
   document.getElementById("schedCc").value = ensureRequiredCc(autoCc.join("; "));
 
   // Show parsed preview
@@ -5652,7 +5655,7 @@ function applyEmailSelection() {
     if (sel === "to") toEmails.push(email);
     else if (sel === "cc") ccEmails.push(email);
   });
-  if (toEmails.length) document.getElementById("schedTo").value = toEmails.join("; ");
+  document.getElementById("schedTo").value = getGmudRecipients(toEmails.join("; ")).join("; ");
   document.getElementById("schedCc").value = ensureRequiredCc(ccEmails.join("; "));
   updateScriptPreview();
   // Visual feedback
