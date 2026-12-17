@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "documentId": "2026-Dec",
   "documentTitle": "Windows Server Monthly Security Cumulative Updates",
-  "generatedAt": "2026-12-17T03:27:43.360Z",
+  "generatedAt": "2026-12-17T08:49:48.676Z",
   "sourceUrl": "https://learn.microsoft.com/en-us/windows/release-health/windows-server-release-info",
   "catalog": {
     "10": {
@@ -32,9 +32,9 @@
   },
   "sync": {
     "status": "success",
-    "lastAttemptAt": "2026-12-17T03:27:43.360Z",
-    "lastSuccessfulAt": "2026-12-17T03:27:43.360Z",
-    "lastCompleteSuccessAt": "2026-12-17T03:27:43.360Z",
+    "lastAttemptAt": "2026-12-17T08:49:48.676Z",
+    "lastSuccessfulAt": "2026-12-17T08:49:48.676Z",
+    "lastCompleteSuccessAt": "2026-12-17T08:49:48.676Z",
     "checks": [
       {
         "source": "Microsoft release history",
@@ -139,7 +139,7 @@
       "kind": "security",
       "releaseDate": "2026-12-08",
       "build": "26100.34029",
-      "sourceUrl": "https://api.msrc.microsoft.com/cvrf/v3.0/cvrf/2026-Dec",
+      "sourceUrl": "https://www.catalog.update.microsoft.com/Search.aspx?q=KB5134635",
       "name": "Windows Server 2025 Cumulative Update (2026-12-08)"
     },
     {
