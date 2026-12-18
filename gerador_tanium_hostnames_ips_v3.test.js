@@ -450,7 +450,7 @@ assert(closureEmailHtml.includes("2 arquivo(s)"));
 
 const closureReportHtml = sandbox.__buildClosureReportHtml();
 assert(closureReportHtml.includes("RELATÓRIO TÉCNICO DE EVIDÊNCIA"));
-assert(closureReportHtml.includes("GMUD GMUD-TESTE - GER7 | Atualizações de Segurança"));
+assert(closureReportHtml.includes("GMUD GMUD-TESTE - GER7 - Atualizações de Segurança."));
 assert(closureReportHtml.includes("<td class=\"meta-label\">Cliente</td><td>GER7</td>"));
 assert(closureReportHtml.includes("<td class=\"meta-label\">Executor</td><td>Renan Serafim Pires</td>"));
 assert(closureReportHtml.includes("<td class=\"meta-label\">Status</td><td>Concluída com ressalvas</td>"));

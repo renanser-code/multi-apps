@@ -456,7 +456,7 @@ SV-DBS-BARUEL02&nbsp;&nbsp;&nbsp;10.255.68.9 - Garantir integridade dos backups
           </div>
           <div style="grid-column: 1 / -1;">
             <label for="schedGmudTitle">Nome completo da GMUD</label>
-            <input type="text" id="schedGmudTitle" placeholder="GMUD 1007 - LIOTECNICA | 1ªONDA ATUALIZAÇÕES DE SEGURANÇA">
+            <input type="text" id="schedGmudTitle" placeholder="GMUD 1007 - LIOTECNICA - 1ªONDA ATUALIZAÇÕES DE SEGURANÇA.">
           </div>
           <div style="grid-column: span 2;">
             <label for="schedTo">Para (To) — separados por ;</label>
@@ -2887,6 +2887,11 @@ function updateOperationalOverview(data, suggestedKbs, unsupportedNotices, monit
   return review;
 }
 
+function formatGmudName(value, finalPeriod = true) {
+  const title = String(value || "").trim().replace(/\s*\|+\s*/g, " - ").replace(/[.;]+$/, "").trim();
+  return title ? title + (finalPeriod ? "." : "") : "";
+}
+
 function extractFullGmudName(text, number) {
   if (!String(number || "").trim()) return "";
   const value = String(text || "").replace(/\*\*/g, "");
@@ -2912,8 +2917,8 @@ function normalizeGmudInvitation(text) {
 
 function getFullGmudName() {
   const number = document.getElementById("schedGmud").value.trim() || "XXX";
-  return extractFullGmudName(document.getElementById("schedGmudTitle").value, number)
-    || extractFullGmudName(normalizeGmudInvitation(document.getElementById("gmudEmailRaw").value), number);
+  return formatGmudName(extractFullGmudName(document.getElementById("schedGmudTitle").value, number)
+    || extractFullGmudName(normalizeGmudInvitation(document.getElementById("gmudEmailRaw").value), number));
 }
 
 function getEmailGmudName(allowDraft = true) {
@@ -3065,7 +3070,7 @@ function generate() {
   const emailAlerts = unconfirmed.length ? getMonitoredVmAlerts({ hostnames: emailScope.hostnames, activeVMs: data.activeVMs }) : monitoredAlerts;
   
   const fullGmudName = getEmailGmudName();
-  const introduction = `Senhores, boa noite.<br><br>Informamos que estamos iniciando as atividades referentes à ${escapeHtml(fullGmudName)}, conforme planejamento aprovado.<br><br>`;
+  const introduction = `Senhores, boa noite.<br><br>Informamos que estamos iniciando as atividades referentes à ${escapeHtml(formatGmudName(fullGmudName, false))}, conforme planejamento aprovado.<br><br>`;
   let emailHtml = introduction;
   const privateVisaEmail = isVisaEmailScope(emailScope);
   if (privateVisaEmail) {
@@ -4380,7 +4385,7 @@ function buildVisaClosureEmailHtml(payload, gmudName) {
     else counts.unconfirmed++;
   });
   const status = !payload.allServersEvidencedSuccessfully && /sucesso/i.test(payload.status) ? "Concluída com ressalvas" : payload.status;
-  let html = `Senhores, boa noite.<br><br>Encerramento da ${cleanText(gmudName)}.<br><br>`;
+  let html = `Senhores, boa noite.<br><br>Encerramento da ${cleanText(formatGmudName(gmudName, false))}.<br><br>`;
   html += `<strong>Cliente: ${cleanText(payload.client)}</strong><br><strong>Status final:</strong> ${escapeHtml(status)}<br>`;
   html += `<strong>Data/Hora de encerramento:</strong> ${escapeHtml(payload.closureDateTime)}<br><br>`;
   html += `<strong>Resumo do encerramento:</strong><br>- Servidores no escopo: ${payload.servers.length}<br>- Atualizações concluídas com evidência de sucesso: ${counts.success}<br>`;
@@ -4419,7 +4424,7 @@ function buildClosureEmailHtml() {
   if (!emailGmudName) return "<strong>Nome completo da GMUD pendente:</strong> confira se o título corresponde ao número da GMUD antes de gerar o e-mail de encerramento.";
   if (isVisaEmailScope({ activeVMs: payload.servers })) return buildVisaClosureEmailHtml(payload, emailGmudName);
   const observations = payload.observations || "Sem observações adicionais.";
-  let html = `Senhores, boa noite.<br><br>Encerramento da ${escapeHtml(emailGmudName)}.<br><br>`;
+  let html = `Senhores, boa noite.<br><br>Encerramento da ${escapeHtml(formatGmudName(emailGmudName))}<br><br>`;
 
   html += `<strong>Status final:</strong> ${escapeHtml(payload.status)}<br>`;
   html += `<strong>Data/Hora de encerramento:</strong> ${escapeHtml(payload.closureDateTime)}<br><br>`;
@@ -4567,7 +4572,7 @@ function buildClosureConclusion(payload) {
 function buildClosureReportHtml() {
   const payload = getClosurePayload();
   if (payload.scopeBlocked && !payload.evidenceFiles.length) return '<!doctype html><html lang="pt-BR"><meta charset="utf-8"><title>Escopo nao liberado</title><body><h1>Escopo nao liberado</h1><p>Informe os servidores da GMUD ou anexe as evidências antes de emitir o relatório.</p></body></html>';
-  const titleLine = payload.fullGmudName || `GMUD ${payload.gmudNumber} - ${payload.client} | Atualizações de Segurança`;
+  const titleLine = formatGmudName(payload.fullGmudName || `GMUD ${payload.gmudNumber} - ${payload.client} - Atualizações de Segurança`);
   const serversHtml = payload.servers.length > 0
     ? payload.servers.map(server => `<tr><td>${escapeHtml(server.name)}${getVmCriticalClassification(server.name)}${getVmDatabaseClassification(server.name)}${server.cmdbUnconfirmed ? "<br>Sem confirmação no CMDB" : ""}</td><td>${escapeHtml(server.os || "Nao informado")}</td><td>${escapeHtml(server.result || getClosureResultLabel(payload.status))}</td><td>${escapeHtml(getScopeInfoValue(server.info, "IP") || (isValidIp(server.name) ? server.name : "Não informado"))}</td></tr>`).join("")
     : "<tr><td colspan='4'>Nao informado</td></tr>";
@@ -5101,7 +5106,7 @@ function parseGmudEmail() {
 
   // 5. Fill in the form fields (except emails — user will confirm via selector)
   document.getElementById("schedGmud").value = gmudNum;
-  document.getElementById("schedGmudTitle").value = headingTitle || extractFullGmudName(raw, gmudNum);
+  document.getElementById("schedGmudTitle").value = formatGmudName(headingTitle || extractFullGmudName(raw, gmudNum));
   document.getElementById("schedDate").value = schedDate;
   document.getElementById("schedTime").value = schedTime;
   document.getElementById("input").value = serverLines.join("\n");

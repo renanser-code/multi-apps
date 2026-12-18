@@ -319,6 +319,7 @@ test("HTML uses shared engine, raw catalog first, and shows current heartbeat wi
 test("generated email language uses Brazilian Portuguese without rewriting operational or user-entered values", () => {
   const b=browser(true);
   const title="GMUD 42 - VALIDACAO | ATUALIZACOES DE SEGURANCA";
+  const formattedTitle="GMUD 42 - VALIDACAO - ATUALIZACOES DE SEGURANCA";
   const observation="Observacoes originais: nao alterar o codigo VALIDACAO.";
   b.element("onlyPoweredOn").checked=true;
   b.element("schedGmud").value="42";
@@ -331,7 +332,7 @@ test("generated email language uses Brazilian Portuguese without rewriting opera
   const opening=b.element("emailText").innerHTML;
   const closure=b.element("closureEmailText").innerHTML;
   for(const output of [opening,closure]) {
-    assert(output.includes(title));
+    assert(output.includes(formattedTitle));
     assert(output.includes("SV-NAO-01"));
     assert(output.includes("Cliente: VALIDACAO"));
     assert(output.includes("Em caso de dúvidas, estamos à disposição."));
@@ -541,14 +542,16 @@ test("registered database VMs are highlighted in both client emails and the repo
   for(const name of names) assert(!b.element("emailText").innerHTML.includes(name));
 });
 
-test("full GMUD name is extracted and preserved in opening, closure, report and scheduling subject", () => {
+test("full GMUD name is standardized in opening, closure, report and scheduling subject", () => {
   const b=browser(true);
-  const title="GMUD 1007 - LIOTECNICA | 1ªONDA ATUALIZAÇÕES DE SEGURANÇA";
-  b.element("gmudEmailRaw").value=`Estou organizando a reuniao para acompanhamento da ${title}, em que sera aplicado conforme cronograma.\nVM-APP01 192.0.2.1 WIN/2022`;
+  const title="GMUD 1007 - LIOTECNICA - 1ªONDA ATUALIZAÇÕES DE SEGURANÇA.";
+  b.element("gmudEmailRaw").value="Estou organizando a reuniao para acompanhamento da GMUD 1007 - LIOTECNICA | 1ªONDA ATUALIZAÇÕES DE SEGURANÇA, em que sera aplicado conforme cronograma.\nVM-APP01 192.0.2.1 WIN/2022";
   b.read("parseGmudEmail();generateClosure();");
   assert.equal(b.element("schedGmudTitle").value,title);
-  assert(b.element("emailText").innerHTML.includes(`referentes à ${title}, conforme`));
-  assert(b.element("closureEmailText").innerHTML.includes(`Encerramento da ${title}.`));
+  assert.equal(b.element("previewGmud").textContent,title);
+  assert(b.element("emailText").innerHTML.includes(`referentes à ${title.slice(0,-1)}, conforme`));
+  assert(b.element("closureEmailText").innerHTML.includes(`Encerramento da ${title}<br>`));
+  assert.equal(b.read('formatGmudName("QA | TESTE...")'),"QA - TESTE.");
   assert(b.read("buildClosureReportHtml()").includes(title));
   b.element("schedDate").value="2026-10-19";
   b.element("schedTime").value="23:00";
@@ -559,9 +562,9 @@ test("subject ending with the GMUD number keeps the full activity name in both e
   const b=browser(true);
   b.element("gmudEmailRaw").value="Assunto: CLIENTE TESTE | ATUALIZAÇÃO DE SEGURANÇA 2ª ONDA | GMUD 1265\nHOSTNAME: IP: SO:\nVM-APP01 192.0.2.1 WIN/2022";
   b.read("parseGmudEmail();generateClosure();");
-  const title="GMUD 1265 - CLIENTE TESTE | ATUALIZAÇÃO DE SEGURANÇA 2ª ONDA";
+  const title="GMUD 1265 - CLIENTE TESTE - ATUALIZAÇÃO DE SEGURANÇA 2ª ONDA.";
   assert.equal(b.element("schedGmudTitle").value,title);
-  assert(b.element("emailText").innerHTML.includes(title));
+  assert(b.element("emailText").innerHTML.includes(title.slice(0,-1)));
   assert(b.element("closureEmailText").innerHTML.includes(title));
   assert(b.read("buildClosureReportHtml()").includes(title));
   b.element("schedDate").value="2026-12-03";b.element("schedTime").value="22:00";
@@ -583,7 +586,7 @@ test("Outlook invitation displays the main GMUD start and end of an overnight ra
     "VM-APP01\u2002\u2002192.0.2.1\u2002WIN/2022"
   ].join("\r\n");
   b.read("parseGmudEmail();generateClosure();");
-  const title = "GMUD 1111 - CLIENTE EXEMPLO | ATUALIZAÇÕES DE SEGURANÇA";
+  const title = "GMUD 1111 - CLIENTE EXEMPLO - ATUALIZAÇÕES DE SEGURANÇA.";
   assert.equal(b.element("schedGmud").value, "1111");
   assert.equal(b.element("schedGmudTitle").value, title);
   assert.equal(b.element("schedDate").value, "2026-12-09");
@@ -592,7 +595,7 @@ test("Outlook invitation displays the main GMUD start and end of an overnight ra
   assert.equal(b.element("previewEndDatetime").textContent, "10/12/2026 às 03:30");
   assert.match(b.element("previewServers").textContent, /VM-APP01/);
   assert(!b.element("previewServers").textContent.includes("GRUPO-NOC"));
-  assert(b.element("emailText").innerHTML.includes(title));
+  assert(b.element("emailText").innerHTML.includes(title.slice(0,-1)));
   assert(b.element("closureEmailText").innerHTML.includes(title));
   assert(b.read("buildClosureReportHtml()").includes(title));
 });
