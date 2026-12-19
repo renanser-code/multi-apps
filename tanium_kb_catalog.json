@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "documentId": "2026-Dec",
   "documentTitle": "Windows Server Monthly Security Cumulative Updates",
-  "generatedAt": "2026-12-19T01:08:00.731Z",
+  "generatedAt": "2026-12-19T06:51:55.822Z",
   "sourceUrl": "https://learn.microsoft.com/en-us/windows/release-health/windows-server-release-info",
   "catalog": {
     "10": {
@@ -32,9 +32,9 @@
   },
   "sync": {
     "status": "success",
-    "lastAttemptAt": "2026-12-19T01:08:00.731Z",
-    "lastSuccessfulAt": "2026-12-19T01:08:00.731Z",
-    "lastCompleteSuccessAt": "2026-12-19T01:08:00.731Z",
+    "lastAttemptAt": "2026-12-19T06:51:55.822Z",
+    "lastSuccessfulAt": "2026-12-19T06:51:55.822Z",
+    "lastCompleteSuccessAt": "2026-12-19T06:51:55.822Z",
     "checks": [
       {
         "source": "Microsoft release history",
@@ -139,7 +139,7 @@
       "kind": "security",
       "releaseDate": "2026-12-08",
       "build": "26100.34029",
-      "sourceUrl": "https://api.msrc.microsoft.com/cvrf/v3.0/cvrf/2026-Dec",
+      "sourceUrl": "https://www.catalog.update.microsoft.com/Search.aspx?q=KB5134635",
       "name": "Windows Server 2025 Cumulative Update (2026-12-08)"
     },
     {
@@ -253,6 +253,16 @@
       "name": "Windows Server 2025 Cumulative Update (2026-11-10)"
     },
     {
+      "kb": "KB5131080",
+      "osVersion": "2025",
+      "architecture": "x64",
+      "kind": "security",
+      "releaseDate": "2026-11-10",
+      "build": "26100.33822",
+      "sourceUrl": "https://www.catalog.update.microsoft.com/Search.aspx?q=KB5131080",
+      "name": "Windows Server 2025 Cumulative Update (2026-11-10)"
+    },
+    {
       "kb": "KB5134137",
       "osVersion": "2025",
       "architecture": "x64",
@@ -291,16 +301,6 @@
       "build": "14393.9615",
       "sourceUrl": "https://support.microsoft.com/help/5134123",
       "name": "Windows Server 2016 Cumulative Update Out-of-Band (2026-10-26)"
-    },
-    {
-      "kb": "KB5131080",
-      "osVersion": "2025",
-      "architecture": "x64",
-      "kind": "security",
-      "releaseDate": "2026-10-13",
-      "build": "26100.33822",
-      "sourceUrl": "https://api.msrc.microsoft.com/cvrf/v3.0/cvrf/2026-Oct",
-      "name": "Windows Server 2025 Cumulative Update (2026-10-13)"
     },
     {
       "kb": "KB5131085",
