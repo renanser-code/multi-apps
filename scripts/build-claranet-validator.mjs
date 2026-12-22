@@ -17,8 +17,18 @@ function replaceOne(pattern, replacement) {
 for (const name of ["REQUIRED_CC_EMAILS", "VISA_THIRD_WAVE_VM_NAMES", "DATABASE_VM_NAMES", "CRITICAL_VISA_VM_NAMES", "MONITORED_VM_ALERTS"]) {
   replaceOne(new RegExp(`^const ${name} = \\[\\s*[\\s\\S]*?\\];`, "gm"), `const ${name} = [];`);
 }
-replaceOne(/^function isAllowedGmudRecipient\(value\) \{[\s\S]*?^\}/gm,
-  "function isAllowedGmudRecipient(value) { return Boolean(value.trim()); }");
+// Preserve exclusions without embedding literal recipient addresses in public HTML.
+function recipientKey(address) {
+  let key = 14695981039346656037n;
+  for (const ch of address) key = BigInt.asUintN(64, (key ^ BigInt(ch.codePointAt(0))) * 1099511628211n);
+  return key.toString(16);
+}
+replaceOne(/^function isAllowedGmudRecipient\(value\) \{[\s\S]*?^\}/gm, source => {
+  const rule = source.replace(/address !== "([^"]+@[^"]+)"/g,
+    (_, email) => 'recipientKey(address) !== "' + recipientKey(email) + '"');
+  if (rule === source || rule.includes("@")) throw new Error("Unexpected recipient exclusion format");
+  return recipientKey.toString() + "\n" + rule;
+});
 for (const field of ["schedCc", "closureExecutor"]) {
   replaceOne(new RegExp(`(id="${field}" value=")[^"]*"`, "g"), '$1"');
 }
