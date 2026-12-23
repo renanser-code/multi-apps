@@ -254,6 +254,24 @@ test("Windows history correlates a distant console hostname with the installed K
   assert.equal(b.read("getClosurePayload().evidencedSuccessServers.length"), 1);
 });
 
+test("Previous-day Windows patch needs a matching recommendation and explicit approval", async () => {
+  const b = browser(true);
+  b.element("input").value = "QA-WINDOWS01 WIN/2022";
+  b.element("schedDate").value = b.element("closureDate").value = "2026-12-22";
+  b.context.historyText = "QA-WINDOWS01\nUpdate history\nWindows (KB5143584)\nSuccessfully installed on 12/21/2026";
+  b.read(`closureEvidenceFiles = [{type:"image/png",dataUrl:"source"}];
+    getRecommendedKbItems = () => [{kb:"KB5143584"}];
+    runTesseractRecognize = async () => ({data:{text:historyText}});
+    window.confirm = () => false;`);
+  await b.read("analyzeClosureEvidenceStatus()");
+  assert.equal(b.read("getClosurePayload().allServersEvidencedSuccessfully"), false);
+  b.read("window.confirm = () => true");
+  await b.read("analyzeClosureEvidenceStatus()");
+  assert.equal(b.read("getClosurePayload().allServersEvidencedSuccessfully"), true);
+  b.read("getRecommendedKbItems = () => [{kb:'KB5143581'}]");
+  assert.equal(b.read("getClosurePayload().allServersEvidencedSuccessfully"), false);
+});
+
 test("Windows history validates US and Brazilian dates and ignores unrelated components", () => {
   const b = browser(true);
   b.element("schedDate").value = "2026-12-21";

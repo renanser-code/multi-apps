@@ -3727,11 +3727,19 @@ function isWindowsUpdateHistoryTitle(line) {
   return /^(?:view )?update history\b|^(?:exibir |ver )?historico de atualizacoes\b/.test(normalizeEvidenceText(line).trim());
 }
 
-function collectWindowsUpdateEvidence(evidenceText, servers) {
+let priorUpdateApproval = null;
+
+function priorUpdateKey(server, result) {
+  return JSON.stringify(["schedGmud", "schedDate", "closureDate"].map(id => document.getElementById(id)?.value)
+    .concat(server.name, result));
+}
+
+function collectWindowsUpdateEvidence(evidenceText, servers, includePrior = false) {
   const end = document.getElementById("closureDate")?.value || "";
   const start = document.getElementById("schedDate")?.value || end;
   const byServer = new Map();
   if (!start || !end || start > end) return byServer;
+  const previous = includePrior ? new Date(Date.parse(start) - 86400000).toISOString().slice(0, 10) : "";
   for (const capture of String(evidenceText || "").split("\f")) {
     const rows = capture.split(/\r?\n/).map(line => normalizeEvidenceText(line).trim()).filter(Boolean);
     const title = rows.findIndex(isWindowsUpdateHistoryTitle);
@@ -3757,10 +3765,12 @@ function collectWindowsUpdateEvidence(evidenceText, servers) {
         if (+month > 12 && +day <= 12) [day, month] = [month, day];
         const iso = `${year}-${month.padStart(2, "0")}-${day.padStart(2, "0")}`;
         const time = Date.parse(iso);
-        if (Number.isFinite(time) && new Date(time).toISOString().slice(0, 10) === iso && iso >= start && iso <= end) {
+        const version = server.os?.match(/^Windows Server (2016|2019|2022|2025)$/)?.[1];
+        const prior = iso === previous && version && getRecommendedKbItems(version).some(item => item.kb === "KB" + ids[0][1]);
+        if (Number.isFinite(time) && new Date(time).toISOString().slice(0, 10) === iso && (prior || (iso >= start && iso <= end))) {
           const patches = byServer.get(server) || new Map();
           const kb = "KB" + ids[0][1];
-          patches.set(kb + iso, `${kb} instalado em ${iso.slice(8)}/${iso.slice(5, 7)}/${year}`);
+          patches.set(kb + iso, `${kb} instalado em ${iso.slice(8)}/${iso.slice(5, 7)}/${year}${prior ? " (antes da janela)" : ""}`);
           byServer.set(server, patches);
         }
         break;
@@ -3775,7 +3785,7 @@ function inferClosureResultFromEvidence(server, evidenceText, allServers) {
 }
 
 function applyEvidenceResultsToServers(servers, evidenceText, observationText, evidenceState) {
-  const windowsUpdates = collectWindowsUpdateEvidence(evidenceText, servers);
+  const windowsUpdates = collectWindowsUpdateEvidence(evidenceText, servers, true);
   const statusText = String(evidenceText || "").split("\f")
     .filter(section => !section.split(/\r?\n/).some(isWindowsUpdateHistoryTitle)).join("\n\f\n");
   const correlatedEvidenceText = enrichEvidenceTextWithFuzzyServerAliases(statusText, servers);
@@ -3786,6 +3796,13 @@ function applyEvidenceResultsToServers(servers, evidenceText, observationText, e
     const evidenceResult = inferClosureResultFromEvidenceContext(evidenceContext);
     const patches = windowsUpdates.get(server);
     if (patches?.size) {
+      const prior = [...patches.values()].find(value => value.endsWith("(antes da janela)"));
+      if (prior && !evidenceResult) {
+        const approved = priorUpdateApproval?.files === closureEvidenceFiles &&
+          priorUpdateApproval.keys.has(priorUpdateKey(server, prior));
+        return { ...server, prior, result: prior + (approved ? "; validado pelo executor" : "; confirmar com o executor"),
+          evidenceState: approved ? "evidenced" : "ocr_unmatched", windowsUpdateConfirmed: !!approved };
+      }
       const confirmed = !evidenceResult || evidenceResult === "Complete" || evidenceResult === "Complete, All Patches Applied";
       return { ...server, result: `${[...patches.values()].join("; ")} (histórico do Windows Update)${confirmed ? "" : "; " + evidenceResult}`,
         evidenceState: confirmed ? "evidenced" : "ocr_unmatched", windowsUpdateConfirmed: confirmed };
@@ -4388,9 +4405,9 @@ function renderEvidenceList(files) {
     const analysis = file.ocrError ? `Falha: ${file.ocrError}` : file.ocrAnalyzed ? `${String(file.ocrText || "").length} caracteres extraidos` : "Analise pendente";
     const text = file.ocrText || "";
     const readNames = unique(text.split(/\r?\n/).map(findHostname).filter(Boolean).map(getVmHostname));
-    const scope = file.ocrAnalyzed ? getClosureServerItems(processInput()) : [];
+    const scope = file.ocrAnalyzed ? getClosureServerItems(processInput()).map(({ name, info, os }) => ({ name, info, os })) : [];
     const fileResults = file.ocrAnalyzed ? applyEvidenceResultsToServers(scope, text, "", { hasImages: true }) : [];
-    const matched = fileResults.filter(server => server.evidenceState === "evidenced").length;
+    const matched = fileResults.filter(server => server.evidenceState === "evidenced" || server.prior).length;
     const detail = file.ocrAnalyzed || file.ocrError
       ? `<details><summary>${escapeHtml(analysis)}${file.ocrAnalyzed ? ` | ${matched}/${scope.length} VMs do escopo correlacionadas` : ""}</summary><div>Nomes lidos pelo OCR: ${escapeHtml(readNames.join(", ") || "Nenhum hostname legivel")}</div><pre style="white-space:pre-wrap;max-height:180px;overflow:auto">${escapeHtml(file.ocrText || file.ocrError || "Sem texto legivel")}</pre></details>` : "";
     return `<div class="closure-file-item"><span>${escapeHtml(file.name)} (${typeLabel})${detail}</span><span>${formatFileSize(file.size)}</span></div>`;
@@ -4729,20 +4746,20 @@ async function readEvidenceImageText(rawSource, progressCallback, fileName = "")
     const firstToken = text.trim().split(/\s/)[0];
     const corrected = resolveHeader(firstToken);
     if (corrected !== firstToken) text = corrected + text.trim().slice(firstToken.length);
-    if (!collectWindowsUpdateEvidence(text, scope).size && typeof Image !== "undefined") {
+    if (!collectWindowsUpdateEvidence(text, scope, true).size && typeof Image !== "undefined") {
       try {
         for (const scale of [3, 4]) {
           const header = await readConsoleHeader(rawSource, progressCallback, scale);
           if (!/^[a-z0-9_-]+$/i.test(header)) continue;
           const combined = resolveHeader(header) + "\n" + text;
-          if (collectWindowsUpdateEvidence(combined, scope).size) {
+          if (collectWindowsUpdateEvidence(combined, scope, true).size) {
             text = combined;
             break;
           }
         }
       } catch { /* Keep the full capture for the normal OCR retries. */ }
     }
-    const matches = collectWindowsUpdateEvidence(text, scope);
+    const matches = collectWindowsUpdateEvidence(text, scope, true);
     if (matches.size === 1) {
       if (named.length && (named.length !== 1 || !matches.has(named[0]))) {
         throw new Error("Hostname da imagem divergente do nome do arquivo. Confira a evidência.");
@@ -4851,12 +4868,21 @@ async function analyzeClosureEvidenceStatus(options = {}) {
 
     if (closureEvidenceFiles !== originalFiles) return null;
     const combinedText = getClosureEvidenceText();
+    priorUpdateApproval = null;
+    const early = getClosurePayload().servers.filter(server => server.prior);
+    if (early.length && typeof window.confirm === "function") {
+      const details = early.map(server => server.name + ": " + server.prior).join("\n");
+      if (window.confirm("O histórico mostra o KB previsto já instalado na véspera da GMUD:\n\n" + details +
+        "\n\nConfirma que esses KBs atendem ao escopo? O relatório manterá a data real. Cancelar mantém a ressalva.")) {
+        priorUpdateApproval = { files: originalFiles, keys: new Set(early.map(s => priorUpdateKey(s, s.prior))) };
+      }
+    }
     const inference = reconcileClosureInferenceWithScope(inferClosureStatusFromEvidenceText(combinedText));
 
     document.getElementById("closureStatus").value = inference.status;
     const failures = imageEvidences.filter(file => file.ocrError).length;
     const results = getClosurePayload().servers;
-    const matched = results.filter(server => server.evidenceState === "evidenced").length;
+    const matched = results.filter(server => server.evidenceState === "evidenced" || server.prior).length;
     feedback.textContent = `OCR: ${targets.length} arquivo(s) processado(s); ${failures} falha(s). ${matched}/${results.length} VM(s) correlacionada(s). ${inference.status} sugerido. ${inference.reason}`;
     feedback.style.color = inference.status.includes("sucesso") ? "#86efac" : "#fde68a";
     if (!options.skipGenerate) generateClosure();
