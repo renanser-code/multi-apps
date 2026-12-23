@@ -234,6 +234,7 @@ test("one file hostname cannot borrow a status from a separate evidence file", (
 
 test("Windows history correlates a distant console hostname with the installed KB in the GMUD window", async () => {
   const b = browser(true);
+  b.read("getRecommendedKbItems = () => [{kb:'KB5143584'}]");
   b.element("input").value = "QA-WINDOWS01 WIN/2022";
   b.element("schedDate").value = "2026-12-15";
   b.element("closureDate").value = "2026-12-16";
@@ -254,18 +255,16 @@ test("Windows history correlates a distant console hostname with the installed K
   assert.equal(b.read("getClosurePayload().evidencedSuccessServers.length"), 1);
 });
 
-test("Previous-day Windows patch needs a matching recommendation and explicit approval", async () => {
+test("Matching Windows patch succeeds without date or approval", async () => {
   const b = browser(true);
+  b.read("getRecommendedKbItems = () => [{kb:'KB5143584'}]");
   b.element("input").value = "QA-WINDOWS01 WIN/2022";
   b.element("schedDate").value = b.element("closureDate").value = "2026-12-22";
-  b.context.historyText = "QA-WINDOWS01\nUpdate history\nWindows (KB5143584)\nSuccessfully installed on 12/21/2026";
+  b.context.historyText = "QA-WINDOWS01\nUpdate history\nWindows (KB5143584)\nSuccessfully installed";
   b.read(`closureEvidenceFiles = [{type:"image/png",dataUrl:"source"}];
     getRecommendedKbItems = () => [{kb:"KB5143584"}];
     runTesseractRecognize = async () => ({data:{text:historyText}});
-    window.confirm = () => false;`);
-  await b.read("analyzeClosureEvidenceStatus()");
-  assert.equal(b.read("getClosurePayload().allServersEvidencedSuccessfully"), false);
-  b.read("window.confirm = () => true");
+    window.confirm = () => { throw Error("Unexpected prompt"); };`);
   await b.read("analyzeClosureEvidenceStatus()");
   assert.equal(b.read("getClosurePayload().allServersEvidencedSuccessfully"), true);
   b.read("getRecommendedKbItems = () => [{kb:'KB5143581'}]");
@@ -274,6 +273,7 @@ test("Previous-day Windows patch needs a matching recommendation and explicit ap
 
 test("Windows history validates US and Brazilian dates and ignores unrelated components", () => {
   const b = browser(true);
+  b.read("getRecommendedKbItems = () => [{kb:'KB5143584'}]");
   b.element("schedDate").value = "2026-12-21";
   b.element("closureDate").value = "2026-12-22";
   for (const date of ["12/21/2026", "21/12/2026"]) {
@@ -281,18 +281,19 @@ test("Windows history validates US and Brazilian dates and ignores unrelated com
       "Visual C++ (KB2538242)", "Successfully installed on " + date,
       "Windows (KB5143584)", "Successfully installed on " + date,
       ".NET Framework (KB5139776)", "Successfully installed on " + date].join("\n");
-    assert.equal(b.read('[...collectWindowsUpdateEvidence(capture, [{name:"QA-WINDOWS01"}]).values()][0].size'), 1);
-    assert.equal(b.read('[...collectWindowsUpdateEvidence(capture, [{name:"QA-WINDOWS01"}]).values()][0].has("KB51435842026-12-21")'), true);
+    assert.equal(b.read('[...collectWindowsUpdateEvidence(capture, [{name:"QA-WINDOWS01",os:"Windows Server 2022"}]).values()][0].size'), 1);
+    assert.equal(b.read('[...collectWindowsUpdateEvidence(capture, [{name:"QA-WINDOWS01",os:"Windows Server 2022"}]).values()][0].has("KB5143584")'), true);
   }
 });
 
-test("Windows update history does not infer a KB from another attachment, an old date, or an ambiguous capture", () => {
+test("Windows update history does not infer a KB from another attachment, a different KB, or an ambiguous capture", () => {
   const b = browser(true);
+  b.read("getRecommendedKbItems = () => [{kb:'KB5143584'}]");
   b.element("closureDate").value = "2026-12-16";
-  b.context.hosts = [{ name:"QA-WINDOWS01" }, { name:"QA-WINDOWS02" }];
+  b.context.hosts = [{ os:"Windows Server 2022", name:"QA-WINDOWS01" }, { os:"Windows Server 2022", name:"QA-WINDOWS02" }];
   for (const sample of [
     "QA-WINDOWS01\n\f\nView update history\nKB5143584\nSuccessfully installed on 16/12/2026",
-    "QA-WINDOWS01\nView update history\nKB5143584\nSuccessfully installed on 16/12/2025",
+    "QA-WINDOWS01\nView update history\nKB5034129\nSuccessfully installed on 16/12/2026",
     "QA-WINDOWS01\nQA-WINDOWS02\nView update history\nKB5143584\nSuccessfully installed on 16/12/2026",
     "QA-WINDOWS01\nView update history\nKB5143584\nFailed to install on 16/12/2026"
   ]) {
