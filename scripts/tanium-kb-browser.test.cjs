@@ -254,6 +254,20 @@ test("Windows history correlates a distant console hostname with the installed K
   assert.equal(b.read("getClosurePayload().evidencedSuccessServers.length"), 1);
 });
 
+test("Windows history validates US and Brazilian dates and ignores unrelated components", () => {
+  const b = browser(true);
+  b.element("schedDate").value = "2026-12-21";
+  b.element("closureDate").value = "2026-12-22";
+  for (const date of ["12/21/2026", "21/12/2026"]) {
+    b.context.capture = ["QA-WINDOWS01", "Update history",
+      "Visual C++ (KB2538242)", "Successfully installed on " + date,
+      "Windows (KB5143584)", "Successfully installed on " + date,
+      ".NET Framework (KB5139776)", "Successfully installed on " + date].join("\n");
+    assert.equal(b.read('[...collectWindowsUpdateEvidence(capture, [{name:"QA-WINDOWS01"}]).values()][0].size'), 1);
+    assert.equal(b.read('[...collectWindowsUpdateEvidence(capture, [{name:"QA-WINDOWS01"}]).values()][0].has("KB51435842026-12-21")'), true);
+  }
+});
+
 test("Windows update history does not infer a KB from another attachment, an old date, or an ambiguous capture", () => {
   const b = browser(true);
   b.element("closureDate").value = "2026-12-16";

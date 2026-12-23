@@ -3681,12 +3681,13 @@ function collectWindowsUpdateEvidence(evidenceText, servers) {
     if (!headerTokens.some(token => textContainsAnyAlias(token, aliases))) continue;
     for (let i = title + 1; i < rows.length; i++) {
       const ids = [...rows[i].matchAll(/\bkb\s*(\d{6,8})\b/g)];
-      if (ids.length !== 1) continue;
+      if (ids.length !== 1 || /visual\s+c|\bnet\s+framework\b/i.test(rows[i])) continue;
       for (let j = i; j < Math.min(i + 4, rows.length); j++) {
         if ((j !== i && /\bkb\s*\d{6,8}\b/.test(rows[j])) || /\b(?:failed to install|falha na instalacao)\b/.test(rows[j])) break;
         const date = rows[j].match(/(?:successfully installed on|instalad[oa] com sucesso em)\s+(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})\b/);
         if (!date) continue;
-        const [, day, month, year] = date;
+        let [, day, month, year] = date;
+        if (+month > 12 && +day <= 12) [day, month] = [month, day];
         const iso = `${year}-${month.padStart(2, "0")}-${day.padStart(2, "0")}`;
         const time = Date.parse(iso);
         if (Number.isFinite(time) && new Date(time).toISOString().slice(0, 10) === iso && iso >= start && iso <= end) {
@@ -4228,11 +4229,55 @@ async function runTesseractRecognize(source, progressCallback, pageMode = 6, alt
   throw new Error("API de OCR indisponivel no Tesseract.js carregado.");
 }
 
-async function readEvidenceImageText(rawSource, progressCallback) {
+async function readConsoleHeader(rawSource, progressCallback, scale) {
+  const image = new Image();
+  image.src = rawSource;
+  await image.decode();
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.min(460, Math.floor(image.width / 4)) * scale;
+  canvas.height = Math.min(42, Math.floor(image.height / 15)) * scale;
+  const ctx = canvas.getContext("2d");
+  ctx.filter = "invert(1) grayscale(1) contrast(180%)";
+  ctx.drawImage(image, 0, 0, image.width * scale, image.height * scale);
+  return (await runTesseractRecognize(canvas.toDataURL(), progressCallback, 7)).data.text.trim();
+}
+
+async function readEvidenceImageText(rawSource, progressCallback, fileName = "") {
   const source = await preprocessImageForOcr(rawSource, "full");
   const first = await runTesseractRecognize(source, progressCallback);
   let text = buildStructuredOcrText(first);
   const scope = getClosureServerItems(processInput());
+  if (scope.length && text.split(/\r?\n/).some(isWindowsUpdateHistoryTitle)) {
+    const key = value => value.toUpperCase().replace(/O/g, "0");
+    const short = server => String(server.name || "").trim().split(".")[0];
+    const named = scope.filter(s => fileName.toUpperCase().split(/[\s.]+/).includes(short(s).toUpperCase()));
+    const candidate = named.length === 1 ? short(named[0]) : "";
+    const unique = candidate && scope.filter(s => key(short(s)) === key(candidate)).length === 1;
+    const resolveHeader = token => unique && key(token) === key(candidate) ? candidate : token;
+    const firstToken = text.trim().split(/\s/)[0];
+    const corrected = resolveHeader(firstToken);
+    if (corrected !== firstToken) text = corrected + text.trim().slice(firstToken.length);
+    if (!collectWindowsUpdateEvidence(text, scope).size && typeof Image !== "undefined") {
+      try {
+        for (const scale of [3, 4]) {
+          const header = await readConsoleHeader(rawSource, progressCallback, scale);
+          if (!/^[a-z0-9_-]+$/i.test(header)) continue;
+          const combined = resolveHeader(header) + "\n" + text;
+          if (collectWindowsUpdateEvidence(combined, scope).size) {
+            text = combined;
+            break;
+          }
+        }
+      } catch { /* Keep the full capture for the normal OCR retries. */ }
+    }
+    const matches = collectWindowsUpdateEvidence(text, scope);
+    if (matches.size === 1) {
+      if (named.length && (named.length !== 1 || !matches.has(named[0]))) {
+        throw new Error("Hostname da imagem divergente do nome do arquivo. Confira a evidência.");
+      }
+      return text;
+    }
+  }
   const fullyRead = () => {
     const windowsUpdates = collectWindowsUpdateEvidence(text, scope);
     const correlated = enrichEvidenceTextWithFuzzyServerAliases(text, scope);
@@ -4317,7 +4362,7 @@ async function analyzeClosureEvidenceStatus(options = {}) {
         const rawSource = await getEvidenceImageSource(imageEvidence);
         text = await readEvidenceImageText(rawSource, step => {
           feedback.textContent = `OCR: ${imageEvidence.name || `imagem ${index + 1}`} - ${step}`;
-        });
+        }, imageEvidence.name || "");
       }
       const inference = inferClosureStatusFromEvidenceText(text);
       imageEvidence.ocrText = text;
@@ -4428,6 +4473,9 @@ function buildClosureEmailHtml() {
 
   html += `<strong>Status final:</strong> ${escapeHtml(payload.status)}<br>`;
   html += `<strong>Data/Hora de encerramento:</strong> ${escapeHtml(payload.closureDateTime)}<br><br>`;
+  if (payload.allServersEvidencedSuccessfully && payload.servers.some(vm => vm.windowsUpdateConfirmed)) {
+    html += "As evidências estão anexadas ao relatório. A instalação das atualizações foi confirmada em todas as VMs do escopo.<br><br>";
+  }
   if (payload.unconfirmedServers.length) {
     html += "Os servidores sem confirmação no CMDB foram incluídos a partir da lista da GMUD. O resultado depende das evidências ou observações registradas.<br><br>";
   }
