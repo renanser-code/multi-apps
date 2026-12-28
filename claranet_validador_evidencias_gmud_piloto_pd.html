@@ -2529,16 +2529,15 @@ function processInput() {
       if (srv.isRegistered) {
         const info = srv.serverInfo;
         const status = normalizeCmdbPowerStatus(info.Status);
-        const cmdbOs = getOsLabelFromText(info.SO);
+        const inventoryOs = [info.SO, info.CommvaultSO].map(value => String(value || "").trim())
+          .find(value => value && !/^(?:-|n\/?a|unknown|null|desconhecido|n[aã]o informado)$/i.test(value));
+        const cmdbOs = getOsLabelFromText(inventoryOs || "");
         const inputOs = (getExplicitWindowsServerVersion(srv.sourceLine) || detectWindowsServer2008(srv.sourceLine))
           && !/or\s+later|ou\s+posterior|ou\s+superior/i.test(srv.sourceLine) ? srv.lineOs : "";
         const cmdbFamily = getOsFamily(cmdbOs);
         const inputFamily = getOsFamily(srv.lineOs);
         const familyConflict = cmdbFamily && inputFamily && cmdbFamily !== inputFamily;
-        // Keep a legacy OS out of deploy until conflicting records are verified.
-        const confirmedLegacyOs = detectWindowsServer2008(info.SO) ? info.SO : detectWindowsServer2008(inputOs) ? inputOs : "";
-        const effectiveOs = confirmedLegacyOs || (familyConflict ? info.SO
-          : inputOs && inputOs !== cmdbOs ? inputOs : (info.SO || srv.lineOs || srv.sourceLine));
+        const effectiveOs = inventoryOs || srv.lineOs || srv.sourceLine;
         const conflictingInputOs = familyConflict ? srv.lineOs : inputOs;
         const osConflict = conflictingInputOs && cmdbOs && conflictingInputOs !== cmdbOs
           ? `SO informado na GMUD: ${conflictingInputOs}; CMDB: ${cmdbOs}. Validar cadastro.` : "";

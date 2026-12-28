@@ -1384,15 +1384,20 @@ test("same hostname in another customer cannot replace the server identified by 
   }
 });
 
-test("explicit Server 2022 from GMUD wins over stale CMDB OS and records a review warning", () => {
+test("CMDB overrides the invitation in both emails and the report after connection", () => {
   const b = browser(true);
-  b.element("input").value = "SRV-SQL 192.0.2.66 WIN/2022 DBA";
-  b.read('isCmdbLoaded = true; cmdbDatabase = [{ServerID:"stale",HostName:"SRV-SQL",IP:"192.0.2.66",SO:"Microsoft Windows Server 2012",Status:"Ligada"}]; generate(); generateClosure();');
+  b.element("input").value = "SRV-SQL 192.0.2.66 WIN/2016 DBA";
+  b.read('generate()');
+  assert.match(b.element("emailText").innerHTML, /Windows Server 2016/);
+  b.read('isCmdbLoaded = true; cmdbDatabase = [{HostName:"SRV-SQL",IP:"192.0.2.66",SO:"Microsoft Windows Server 2022 (64-bit)",Status:"Ligada"}]; generate();');
   assert(b.read("processInput().activeVMs[0].osConflict").includes("Validar cadastro"));
   assert(b.element("gmudReviewItems").innerHTML.includes("SO informado na GMUD"));
-  assert(b.element("emailText").innerHTML.includes("Windows Server 2022"));
-  assert(!b.element("emailText").innerHTML.includes("Windows Server 2012"));
-  assert(!b.read("buildClosureReportHtml()").includes("Windows Server 2012"));
+  for (const html of [b.element("emailText").innerHTML, b.element("closureEmailText").innerHTML, b.read("buildClosureReportHtml()")]) {
+    assert.match(html, /Windows Server 2022/);
+    assert.doesNotMatch(html, /Windows Server 2016/);
+  }
+  b.read('cmdbDatabase[0].SO = "N/A"; cmdbDatabase[0].CommvaultSO = "Windows Server 2019 Datacenter"; generate();');
+  assert.match(b.element("closureEmailText").innerHTML, /Windows Server 2019/);
 });
 
 test("ambiguous hostname or mismatched IP never silently selects a different CMDB machine", () => {
